@@ -82,3 +82,15 @@ def test_list_returns_latest_rows(client, monkeypatch):
     assert res.json() == [{"id": 1, "question": "a"}]
     assert fake.calls[0]["order"] == ("created_at", True)
     assert fake.calls[0]["limit"] == 5
+
+
+def test_chat_still_answers_when_database_is_not_configured(client, monkeypatch):
+    from fastapi import HTTPException
+
+    def no_db():
+        raise HTTPException(status_code=503, detail="Database is not configured")
+
+    monkeypatch.setattr("routers.ai_requests.get_supabase", no_db)
+    res = client.post("/ai-requests", json={"question": "שאלה"})
+    assert res.status_code == 201
+    assert res.json()["id"] is None

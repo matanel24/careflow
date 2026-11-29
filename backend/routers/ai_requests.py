@@ -54,7 +54,10 @@ def create_ai_request(body: AIQuestion):
     question = body.question.strip()
     if not question:
         raise HTTPException(status_code=422, detail="השאלה לא יכולה להיות ריקה")
-    supabase = get_supabase()  # 503 if .env is missing
+    try:
+        supabase = get_supabase()
+    except HTTPException:
+        supabase = None  # no database in .env: still answer, the log step reports the problem
 
     masked_question = mask_identifiers(question)  # never send identifiers to the model
     start = time.perf_counter()

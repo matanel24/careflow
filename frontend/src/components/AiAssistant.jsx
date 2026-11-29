@@ -38,9 +38,10 @@ function AiAssistant() {
     }
   }
 
-  useEffect(() => {
-    if (showLog) loadLog()
-  }, [showLog])
+  function toggleLog() {
+    if (!showLog) loadLog()
+    setShowLog(!showLog)
+  }
 
   function addMessage(message) {
     setMessages((prev) => [...prev, message])
@@ -223,7 +224,7 @@ function AiAssistant() {
 
       <button
         type="button"
-        onClick={() => setShowLog((v) => !v)}
+        onClick={toggleLog}
         style={{ marginTop: '1.25rem', background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0 }}
       >
         {showLog ? 'הסתר יומן בקשות AI' : 'הצג יומן בקשות AI (10 אחרונות)'}

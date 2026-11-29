@@ -35,6 +35,9 @@ def log_ai_request(
         "model": model,
         "error": mask_identifiers(error)[:500] if error else None,
     }
+    if supabase is None:
+        log.error("AI log row not saved: database is not configured")
+        return None
     try:
         result = supabase.table("ai_requests").insert(row).execute()
         return result.data[0] if result.data else None
