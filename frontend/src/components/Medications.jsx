@@ -4,14 +4,16 @@ const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 function Medications() {
   const [medications, setMedications] = useState([])
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  async function loadMedications() {
+  async function loadMedications(text = search) {
     setLoading(true)
     setError('')
     try {
-      const res = await fetch(`${apiUrl}/medications`)
+      const params = text.trim() ? `?search=${encodeURIComponent(text.trim())}` : ''
+      const res = await fetch(`${apiUrl}/medications${params}`)
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         throw new Error(body.detail || `שגיאת שרת ${res.status}`)
@@ -25,30 +27,57 @@ function Medications() {
   }
 
   useEffect(() => {
-    loadMedications()
+    loadMedications('')
   }, [])
+
+  function handleSearch(e) {
+    e.preventDefault()
+    loadMedications(search)
+  }
+
+  function clearSearch() {
+    setSearch('')
+    loadMedications('')
+  }
 
   return (
     <div dir="rtl" style={{ color: '#1f2937' }}>
       <h2 style={{ color: '#1f2937' }}>מלאי תרופות</h2>
-      <button onClick={loadMedications} disabled={loading}>
-        {loading ? 'טוען...' : 'רענן'}
-      </button>
+
+      <form onSubmit={handleSearch} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+        <input
+          type="text"
+          placeholder="חיפוש לפי שם תרופה"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #d1d5db', minWidth: '220px' }}
+        />
+        <button type="submit" disabled={loading}>
+          {loading ? 'טוען...' : 'חפש'}
+        </button>
+        {search && (
+          <button type="button" onClick={clearSearch} disabled={loading}>
+            נקה
+          </button>
+        )}
+      </form>
 
       {error && <p style={{ color: 'red' }}>שגיאה: {error}</p>}
 
       {!loading && !error && medications.length === 0 && (
-        <p>אין תרופות במלאי.</p>
+        <p>{search.trim() ? `לא נמצאו תרופות בשם "${search.trim()}".` : 'אין תרופות במלאי.'}</p>
       )}
 
       {medications.length > 0 && (
-        <table style={{ borderCollapse: 'collapse', marginTop: '1rem' }}>
+        <table style={{ borderCollapse: 'collapse' }}>
           <thead>
             <tr>
               <th style={cell}>שם</th>
               <th style={cell}>מינון</th>
               <th style={cell}>כמות במלאי</th>
               <th style={cell}>מלאי מינימלי</th>
+              <th style={cell}>מספר אצווה</th>
+              <th style={cell}>תאריך תפוגה</th>
             </tr>
           </thead>
           <tbody>
@@ -58,11 +87,14 @@ function Medications() {
                 <tr
                   key={med.id}
                   style={isLow ? { backgroundColor: '#fdd', color: '#a00' } : undefined}
+                  title={isLow ? 'מתחת למלאי המינימלי' : undefined}
                 >
                   <td style={cell}>{med.name}</td>
                   <td style={cell}>{med.dosage}</td>
                   <td style={cell}>{med.stock_quantity}</td>
                   <td style={cell}>{med.min_stock}</td>
+                  <td style={cell}>{med.batch_number || '-'}</td>
+                  <td style={cell}>{formatDate(med.expiry_date)}</td>
                 </tr>
               )
             })}
@@ -71,6 +103,12 @@ function Medications() {
       )}
     </div>
   )
+}
+
+function formatDate(value) {
+  if (!value) return '-'
+  const [y, m, d] = value.split('-')
+  return `${d}/${m}/${y}`
 }
 
 const cell = { border: '1px solid #ccc', padding: '0.4rem 0.8rem' }
