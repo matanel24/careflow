@@ -68,3 +68,5 @@ VALUES
     now() - interval '2 days',
     'אביתר'
   );
+GRANT ALL ON TABLE public.prescriptions TO anon, authenticated, service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.prescriptions_id_seq TO anon, authenticated, service_role;
