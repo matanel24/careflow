@@ -3,18 +3,22 @@ from db import get_supabase
 
 router = APIRouter(prefix="/medications", tags=["medications"])
 
+# Only the columns the stock screen needs (Story #22, PERFORMANCE)
+STOCK_COLUMNS = "id, name, dosage, stock_quantity, min_stock, batch_number, expiry_date"
+
 
 @router.get("")
-def get_medications():
-    """Returns the medication inventory, sorted by name."""
+def get_medications(search: str | None = None):
+    """Returns the medication inventory, sorted by name.
+
+    Optional ?search=<text> filters by medication name (case-insensitive).
+    """
     supabase = get_supabase()  # raises 503 if .env is missing
     try:
-        response = (
-            supabase.table("medications")
-            .select("id, name, dosage, stock_quantity, min_stock")
-            .order("name", desc=False)
-            .execute()
-        )
+        query = supabase.table("medications").select(STOCK_COLUMNS)
+        if search and search.strip():
+            query = query.ilike("name", f"%{search.strip()}%")
+        response = query.order("name", desc=False).execute()
         return response.data
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"שגיאה בטעינת המלאי: {e}")

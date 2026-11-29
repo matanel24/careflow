@@ -3,6 +3,8 @@ import Appointments from "./components/Appointments";
 import AiAssistant from './components/AiAssistant'
 import Medications from './components/Medications'
 import PrescriptionForm from './components/PrescriptionForm'
+import Pharmacy from './components/Pharmacy'
+
 function App() {
   const [healthStatus, setHealthStatus] = useState('בודק חיבור לשרת...')
   const [activeSection, setActiveSection] = useState('add-patient')
@@ -68,6 +70,7 @@ function App() {
   const sections = [
     { id: 'appointments', title: 'הצג תורים', owner: 'אורי' },
     { id: 'medications', title: 'מלאי תרופות', owner: 'אביתר' },
+    { id: 'pharmacy', title: 'בית מרקחת', owner: 'אביתר' },
     { id: 'add-patient', title: 'הוסף מטופל', owner: 'נועם' },
     { id: 'new-prescription', title: 'מרשם חדש', owner: 'נועם' },
     { id: 'ai-assistant', title: 'שאל את העוזר', owner: 'מתנאל' },
@@ -167,6 +170,7 @@ function App() {
         )}
 
         {activeSection === 'medications' && <Medications />}
+        {activeSection === 'pharmacy' && <Pharmacy />}
 
         {activeSection === 'add-patient' && (
           <div style={{ maxWidth: '480px' }}>

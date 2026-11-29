@@ -67,8 +67,8 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 | Method | Path | Description | Owner |
 |---|---|---|---|
 | GET | `/health` | Server status | Noam |
-| POST | `/ai-requests` | Save a question for the clinic AI assistant | Matanel |
-| GET | `/ai-requests` | Latest saved questions | Matanel |
+| POST | `/ai-requests` | Ask the clinic AI assistant; every request is logged | Matanel |
+| GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
 | GET | `/appointments` | List appointments sorted by appointment_time | Ori |
 | GET | `/medications` | List medication inventory sorted by name (low stock shown in red) | Evyatar |
 ## Adding a new endpoint
@@ -76,6 +76,43 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 2. Use `get_supabase()` from `db.py` to read/write the database.
 3. In `main.py` add `from routers import <feature>` and `app.include_router(<feature>.router)`.
 4. Add a row to the API endpoints table above.
+
+## Clinic AI assistant (story #106)
+The "שאל את העוזר" screen is a chat. The backend sends the question (identifiers masked) to
+Google Gemini together with the approved clinic information in `backend/knowledge/clinic_info.md`,
+and the model answers **only** from that file. If the answer is not there, the user gets
+"לא בטוח, אעביר לנציג אנושי" and a "העבר לנציג" button.
+
+To turn on real answers you need a free Gemini API key:
+1. Go to https://aistudio.google.com and sign in with a Google account.
+2. Click **Get API key** → **Create API key**.
+3. Put it in your own `.env` (never in Git or in chat): `GEMINI_API_KEY=...`
+4. Optional: `AI_MODEL=` another model name (default `gemini-flash-lite-latest`).
+5. Restart: `docker compose up --build`
+
+Without a key the screen still works and shows a friendly "העוזר אינו זמין" message (logged as `error`).
+To change what the assistant knows, edit `clinic_info.md` only.
+
+**Fallback (story #162):** if the model does not answer within **10 seconds**, or the call fails,
+the API still returns a normal response with a clear Hebrew message (`status` = `timeout` / `error`),
+the screen shows a warning banner, the question stays in the text box so it can be sent again,
+and the failure is saved in the AI log.
+
+## AI request log (story #157)
+Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `feature`, `created_at`,
+`question`, `answer`, `status` (`ok` / `unsure` / `timeout` / `error`), `error`, `model` and `response_ms`.
+- Patient identifiers (ID numbers, phone numbers, emails) are replaced with `***` by
+  `backend/ai/masking.py`, **before** the text is sent to the model and before it is saved.
+- **Retention:** AI logs are kept for at least 12 months. There is no automatic delete job;
+  do not delete rows younger than 12 months.
+- DB change: `database/migrations/001_ai_logging.sql` (run once in Supabase → SQL Editor).
+
+## Tests
+Tests live in `backend/tests/` (pytest + FastAPI TestClient). They never touch the real database:
+use the `FakeSupabase` helper from `backend/tests/conftest.py` with `monkeypatch` (example at the top of that file).
+```bash
+docker compose run --rm backend pytest
+```
 
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.
