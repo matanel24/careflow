@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-flash-lite-latest"  # alias: Google keeps it on a current fast model
 UNSURE_MARKER = "UNSURE"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 KNOWLEDGE_FILE = Path(__file__).resolve().parent.parent / "knowledge" / "clinic_info.md"
@@ -20,6 +20,14 @@ class AIError(Exception):
 
 def model_name() -> str:
     return os.getenv("AI_MODEL") or DEFAULT_MODEL
+
+
+def thinking_config(model: str) -> dict:
+    """Keep the model's "thinking" step as short as possible so answers come in under 5 seconds.
+    Gemini 2.5 models use thinkingBudget; newer models use thinkingLevel."""
+    if model.startswith("gemini-2.5"):
+        return {"thinkingBudget": 0}
+    return {"thinkingLevel": "minimal"}
 
 
 def load_clinic_info() -> str:
@@ -47,19 +55,19 @@ def ask_model(question: str, timeout: float = 10.0) -> str:
     if not api_key:
         raise AIError("GEMINI_API_KEY is not set in .env")
 
+    model = model_name()
     payload = {
         "system_instruction": {"parts": [{"text": build_system_prompt(load_clinic_info())}]},
         "contents": [{"role": "user", "parts": [{"text": question}]}],
         "generationConfig": {
             "temperature": 0.2,
-            "maxOutputTokens": 400,
-            # no "thinking" step: keeps answers well under 5 seconds
-            "thinkingConfig": {"thinkingBudget": 0},
+            "maxOutputTokens": 1024,
+            "thinkingConfig": thinking_config(model),
         },
     }
     try:
         res = httpx.post(
-            GEMINI_URL.format(model=model_name()),
+            GEMINI_URL.format(model=model),
             headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
             json=payload,
             timeout=timeout,

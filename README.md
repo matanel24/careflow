@@ -87,7 +87,7 @@ To turn on real answers you need a free Gemini API key:
 1. Go to https://aistudio.google.com and sign in with a Google account.
 2. Click **Get API key** → **Create API key**.
 3. Put it in your own `.env` (never in Git or in chat): `GEMINI_API_KEY=...`
-4. Optional: `AI_MODEL=` another model name (default `gemini-2.5-flash`).
+4. Optional: `AI_MODEL=` another model name (default `gemini-flash-lite-latest`).
 5. Restart: `docker compose up --build`
 
 Without a key the screen still works and shows a friendly "העוזר אינו זמין" message (logged as `error`).
