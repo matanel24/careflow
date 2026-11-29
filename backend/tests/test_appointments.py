@@ -104,3 +104,47 @@ def test_cannot_double_book_same_slot(client, monkeypatch):
         json={**payload, "patient_name": "מטופל אחר"},
     )
     assert second.status_code == 409
+
+# Supabase returns timestamptz in UTC: an appointment booked for 10:00+02 comes back as 08:00+00:00
+SUPABASE_ROW = {
+    "id": 1,
+    "patient_name": "יעקב לוי",
+    "doctor_name": 'ד"ר רפאל',
+    "specialty": "רפואת משפחה",
+    "appointment_time": "2026-11-25T08:00:00+00:00",
+    "status": "scheduled",
+}
+
+
+def test_schedule_uses_israel_time_from_supabase_utc(client, monkeypatch):
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+    body = client.get(
+        "/appointments/schedule", params={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25"}
+    ).json()
+    assert body["booked_slots"] == ["10:00"]
+    assert "10:00" not in body["available_slots"]
+
+
+def test_cannot_double_book_when_supabase_returns_utc(client, monkeypatch):
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+    res = client.post(
+        "/appointments",
+        json={
+            "patient_name": "מטופל אחר",
+            "doctor_name": 'ד"ר רפאל',
+            "specialty": "רפואת משפחה",
+            "appointment_time": "2026-11-25 10:00:00+02",
+        },
+    )
+    assert res.status_code == 409
+
+
+def test_invalid_time_returns_400(client, monkeypatch):
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: FakeSupabase())
+    res = client.post(
+        "/appointments",
+        json={"patient_name": "א", "doctor_name": "ב", "specialty": "ג", "appointment_time": "מחר"},
+    )
+    assert res.status_code == 400
