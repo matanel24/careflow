@@ -67,8 +67,8 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 | Method | Path | Description | Owner |
 |---|---|---|---|
 | GET | `/health` | Server status | Noam |
-| POST | `/ai-requests` | Save a question for the clinic AI assistant | Matanel |
-| GET | `/ai-requests` | Latest saved questions | Matanel |
+| POST | `/ai-requests` | Ask the clinic AI assistant; every request is logged | Matanel |
+| GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
 | GET | `/appointments` | List appointments sorted by appointment_time | Ori |
 | GET | `/medications` | List medication inventory sorted by name (low stock shown in red) | Evyatar |
 ## Adding a new endpoint
@@ -76,6 +76,15 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 2. Use `get_supabase()` from `db.py` to read/write the database.
 3. In `main.py` add `from routers import <feature>` and `app.include_router(<feature>.router)`.
 4. Add a row to the API endpoints table above.
+
+## AI request log (story #157)
+Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `feature`, `created_at`,
+`question`, `answer`, `status` (`ok` / `unsure` / `timeout` / `error`), `error`, `model` and `response_ms`.
+- Patient identifiers (ID numbers, phone numbers, emails) are replaced with `***` by
+  `backend/ai/masking.py`, **before** the text is sent to the model and before it is saved.
+- **Retention:** AI logs are kept for at least 12 months. There is no automatic delete job;
+  do not delete rows younger than 12 months.
+- DB change: `database/migrations/001_ai_logging.sql` (run once in Supabase → SQL Editor).
 
 ## Tests
 Tests live in `backend/tests/` (pytest + FastAPI TestClient). They never touch the real database:
