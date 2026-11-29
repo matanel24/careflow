@@ -249,7 +249,9 @@ function AiAssistant() {
             ) : (
               log.map((row) => (
                 <tr key={row.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
-                  <td style={{ padding: '0.4rem' }}>{new Date(row.created_at).toLocaleString('he-IL')}</td>
+                  <td style={{ padding: '0.4rem' }}>
+                    {row.created_at ? new Date(row.created_at).toLocaleString('he-IL') : '-'}
+                  </td>
                   <td style={{ padding: '0.4rem' }}>{row.user_name || '-'}</td>
                   <td style={{ padding: '0.4rem' }}>{row.question}</td>
                   <td style={{ padding: '0.4rem', color: STATUS_LABELS[row.status]?.color }}>
