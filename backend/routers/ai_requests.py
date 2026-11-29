@@ -2,6 +2,7 @@
 
 POST /ai-requests -> mask identifiers -> ask Gemini (story #106) -> save a log row (story #157).
 """
+import concurrent.futures
 import time
 
 from fastapi import APIRouter, HTTPException
@@ -22,15 +23,26 @@ class AIQuestion(BaseModel):
 
 UNSURE_MESSAGE = "לא בטוח, אעביר לנציג אנושי. אפשר ללחוץ על \"העבר לנציג\" או להתקשר למוקד *5555."
 ERROR_MESSAGE = "מצטערים, העוזר אינו זמין כרגע. אפשר לנסות שוב בעוד רגע או להתקשר למוקד *5555."
+TIMEOUT_MESSAGE = "העוזר לא ענה תוך 10 שניות. השאלה שלך נשארה בתיבה, אפשר לנסות שוב או להתקשר למוקד *5555."
+
+AI_TIMEOUT_SECONDS = 10  # story #162: give up on the model after 10 seconds
+_executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
 
 
 def get_answer(question: str) -> dict:
-    """Ask the model. Never raises: failures come back as status 'error' with a friendly message."""
+    """Ask the model. Never raises: a timeout or failure comes back as status 'timeout' / 'error'
+    with a friendly Hebrew message, so the screen never crashes and every failure is logged."""
     model = ai_client.model_name()
+    future = _executor.submit(ai_client.ask_model, question, timeout=AI_TIMEOUT_SECONDS)
     try:
-        text = ai_client.ask_model(question)
+        # total deadline for the whole call (connect + wait for the answer)
+        text = future.result(timeout=AI_TIMEOUT_SECONDS)
+    except (concurrent.futures.TimeoutError, ai_client.httpx.TimeoutException) as exc:
+        future.cancel()
+        error = f"No answer within {AI_TIMEOUT_SECONDS} seconds ({exc.__class__.__name__})"
+        return {"answer": TIMEOUT_MESSAGE, "status": "timeout", "model": model, "error": error}
     except Exception as exc:
-        return {"answer": ERROR_MESSAGE, "status": "error", "model": model, "error": str(exc)}
+        return {"answer": ERROR_MESSAGE, "status": "error", "model": model, "error": str(exc) or exc.__class__.__name__}
     if ai_client.UNSURE_MARKER in text.upper():
         return {"answer": UNSURE_MESSAGE, "status": "unsure", "model": model, "error": None}
     return {"answer": text, "status": "ok", "model": model, "error": None}
