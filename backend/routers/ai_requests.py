@@ -1,12 +1,13 @@
 """Clinic AI assistant: answer a question and log every request.
 
-POST /ai-requests -> mask identifiers -> get an answer -> save a log row (story #157).
+POST /ai-requests -> mask identifiers -> ask Gemini (story #106) -> save a log row (story #157).
 """
 import time
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ai import client as ai_client
 from ai.logger import log_ai_request
 from ai.masking import mask_identifiers
 from db import get_supabase
@@ -19,9 +20,20 @@ class AIQuestion(BaseModel):
     user_name: str | None = Field(default=None, max_length=100)
 
 
+UNSURE_MESSAGE = "לא בטוח, אעביר לנציג אנושי. אפשר ללחוץ על \"העבר לנציג\" או להתקשר למוקד *5555."
+ERROR_MESSAGE = "מצטערים, העוזר אינו זמין כרגע. אפשר לנסות שוב בעוד רגע או להתקשר למוקד *5555."
+
+
 def get_answer(question: str) -> dict:
-    """Placeholder until the real model is connected (story #106)."""
-    return {"answer": None, "status": "ok", "model": None, "error": None}
+    """Ask the model. Never raises: failures come back as status 'error' with a friendly message."""
+    model = ai_client.model_name()
+    try:
+        text = ai_client.ask_model(question)
+    except Exception as exc:
+        return {"answer": ERROR_MESSAGE, "status": "error", "model": model, "error": str(exc)}
+    if ai_client.UNSURE_MARKER in text.upper():
+        return {"answer": UNSURE_MESSAGE, "status": "unsure", "model": model, "error": None}
+    return {"answer": text, "status": "ok", "model": model, "error": None}
 
 
 @router.post("", status_code=201)
