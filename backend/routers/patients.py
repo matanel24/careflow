@@ -13,6 +13,21 @@ class PatientCreate(BaseModel):
     birth_date: date
 
 
+@router.get("")
+def get_patients():
+    try:
+        supabase = get_supabase()
+        response = (
+            supabase.table("patients")
+            .select("id, full_name, id_number")
+            .order("full_name", desc=False)
+            .execute()
+        )
+        return response.data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"שגיאה בטעינת רשימת המטופלים: {str(e)}")
+
+
 @router.post("")
 def create_patient(patient: PatientCreate):
     try:
