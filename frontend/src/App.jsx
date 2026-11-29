@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Appointments from "./components/Appointments";
 import AiAssistant from './components/AiAssistant'
 import Medications from './components/Medications'
-
+import PrescriptionForm from './components/PrescriptionForm'
 function App() {
   const [healthStatus, setHealthStatus] = useState('בודק חיבור לשרת...')
   const [activeSection, setActiveSection] = useState('add-patient')
@@ -69,6 +69,7 @@ function App() {
     { id: 'appointments', title: 'הצג תורים', owner: 'אורי' },
     { id: 'medications', title: 'מלאי תרופות', owner: 'אביתר' },
     { id: 'add-patient', title: 'הוסף מטופל', owner: 'נועם' },
+    { id: 'new-prescription', title: 'מרשם חדש', owner: 'נועם' },
     { id: 'ai-assistant', title: 'שאל את העוזר', owner: 'מתנאל' },
   ]
 
@@ -264,6 +265,7 @@ function App() {
         )}
 
         {activeSection === 'ai-assistant' && <AiAssistant />}
+        {activeSection === 'new-prescription' && <PrescriptionForm />}
       </main>
     </div>
   )
