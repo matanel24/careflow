@@ -93,6 +93,11 @@ To turn on real answers you need a free Gemini API key:
 Without a key the screen still works and shows a friendly "העוזר אינו זמין" message (logged as `error`).
 To change what the assistant knows, edit `clinic_info.md` only.
 
+**Fallback (story #162):** if the model does not answer within **10 seconds**, or the call fails,
+the API still returns a normal response with a clear Hebrew message (`status` = `timeout` / `error`),
+the screen shows a warning banner, the question stays in the text box so it can be sent again,
+and the failure is saved in the AI log.
+
 ## AI request log (story #157)
 Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `feature`, `created_at`,
 `question`, `answer`, `status` (`ok` / `unsure` / `timeout` / `error`), `error`, `model` and `response_ms`.
