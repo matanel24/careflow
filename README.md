@@ -77,6 +77,22 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 3. In `main.py` add `from routers import <feature>` and `app.include_router(<feature>.router)`.
 4. Add a row to the API endpoints table above.
 
+## Clinic AI assistant (story #106)
+The "שאל את העוזר" screen is a chat. The backend sends the question (identifiers masked) to
+Google Gemini together with the approved clinic information in `backend/knowledge/clinic_info.md`,
+and the model answers **only** from that file. If the answer is not there, the user gets
+"לא בטוח, אעביר לנציג אנושי" and a "העבר לנציג" button.
+
+To turn on real answers you need a free Gemini API key:
+1. Go to https://aistudio.google.com and sign in with a Google account.
+2. Click **Get API key** → **Create API key**.
+3. Put it in your own `.env` (never in Git or in chat): `GEMINI_API_KEY=...`
+4. Optional: `AI_MODEL=` another model name (default `gemini-2.5-flash`).
+5. Restart: `docker compose up --build`
+
+Without a key the screen still works and shows a friendly "העוזר אינו זמין" message (logged as `error`).
+To change what the assistant knows, edit `clinic_info.md` only.
+
 ## AI request log (story #157)
 Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `feature`, `created_at`,
 `question`, `answer`, `status` (`ok` / `unsure` / `timeout` / `error`), `error`, `model` and `response_ms`.
