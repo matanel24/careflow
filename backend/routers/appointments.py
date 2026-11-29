@@ -1,8 +1,13 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from db import get_supabase
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
+
+CLINIC_TZ = ZoneInfo("Asia/Jerusalem")
 
 CLINIC_HOURS = [
     "09:00",
@@ -24,14 +29,23 @@ class AppointmentCreate(BaseModel):
 
 
 def _extract_date_and_time(appointment_time: str):
-    """Extract (YYYY-MM-DD, HH:MM) from ISO or 'YYYY-MM-DD HH:MM:SS+02' strings."""
-    normalized = str(appointment_time).replace("T", " ")
-    parts = normalized.split(" ")
-    if len(parts) < 2:
+    """Return (YYYY-MM-DD, HH:MM) in Israel time.
+
+    Supabase returns timestamptz in UTC (10:00+02 comes back as "...T08:00:00+00:00"),
+    so times with an offset are converted to Asia/Jerusalem before comparing slots.
+    Times without an offset are taken as Israel time.
+    """
+    text = str(appointment_time).strip().replace(" ", "T", 1)
+    # Python accepts "+02:00" but not the short "+02" that the screen sends
+    if len(text) >= 3 and text[-3] in "+-" and text[-2:].isdigit():
+        text += ":00"
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError:
         return "", ""
-    date_part = parts[0]
-    time_part = parts[1][:5]  # HH:MM
-    return date_part, time_part
+    if value.tzinfo is not None:
+        value = value.astimezone(CLINIC_TZ)
+    return value.strftime("%Y-%m-%d"), value.strftime("%H:%M")
 
 
 @router.get("")
