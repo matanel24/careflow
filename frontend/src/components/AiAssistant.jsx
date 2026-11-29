@@ -19,6 +19,7 @@ function AiAssistant() {
     { from: 'bot', text: 'שלום! אני העוזר של מרפאות CareFlow. אפשר לשאול אותי על שעות פתיחה, סניפים, שירותים, קביעת תורים והכנה לבדיקות.' },
   ])
   const [sending, setSending] = useState(false)
+  const [fallback, setFallback] = useState(null) // clear message when the AI is unavailable
   const [log, setLog] = useState([])
   const [showLog, setShowLog] = useState(false)
   const endRef = useRef(null)
@@ -50,20 +51,34 @@ function AiAssistant() {
     const text = question.trim()
     if (!text || sending) return
     addMessage({ from: 'user', text })
-    setQuestion('')
     setSending(true)
+    setFallback(null)
+    // Safety net in the browser too: the server gives up after 10 s, we give up after 15 s.
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
     try {
       const res = await fetch(`${API_URL}/ai-requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: text, user_name: userName.trim() || null }),
+        signal: controller.signal,
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || `שגיאה ${res.status}`)
       addMessage({ from: 'bot', text: data.answer, status: data.status, ms: data.response_ms })
+      if (data.status === 'timeout' || data.status === 'error') {
+        // story #162: keep the question in the box so nothing is lost, and show a clear message
+        setFallback(data.answer)
+      } else {
+        setQuestion('')
+      }
     } catch (err) {
-      addMessage({ from: 'bot', status: 'error', text: `לא הצלחנו לקבל תשובה (${err.message}). אפשר לנסות שוב.` })
+      const reason = err.name === 'AbortError' ? 'השרת לא ענה בזמן' : err.message
+      const text = `לא הצלחנו לקבל תשובה (${reason}). השאלה שלך נשארה בתיבה, אפשר לנסות שוב או להתקשר למוקד ${CLINIC_PHONE}.`
+      addMessage({ from: 'bot', status: 'error', text })
+      setFallback(text)
     } finally {
+      clearTimeout(timer)
       setSending(false)
       if (showLog) loadLog()
     }
@@ -143,6 +158,34 @@ function AiAssistant() {
         <div ref={endRef} />
       </div>
 
+      {fallback && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.75rem 1rem',
+            marginBottom: '0.75rem',
+            borderRadius: '8px',
+            backgroundColor: '#fef3c7',
+            border: '1px solid #f59e0b',
+            color: '#92400e',
+          }}
+        >
+          <span>⚠️ {fallback}</span>
+          <button
+            type="button"
+            onClick={() => setFallback(null)}
+            style={{ background: 'none', border: 'none', color: '#92400e', cursor: 'pointer', fontSize: '1.1rem' }}
+            aria-label="סגור"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
         <input
           type="text"
@@ -158,6 +201,7 @@ function AiAssistant() {
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="לדוגמה: מה שעות הפתיחה של המרפאה?"
           maxLength={1000}
+          readOnly={sending}
           style={{ flex: 1, minWidth: '200px', padding: '0.6rem', borderRadius: '8px', border: '1px solid #d1d5db' }}
         />
         <button
@@ -173,7 +217,7 @@ function AiAssistant() {
             opacity: sending || !question.trim() ? 0.6 : 1,
           }}
         >
-          {sending ? 'שולח...' : 'שלח'}
+          {sending ? 'שולח...' : fallback ? 'נסה שוב' : 'שלח'}
         </button>
       </form>
 
