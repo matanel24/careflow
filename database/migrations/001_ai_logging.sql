@@ -20,6 +20,6 @@ CREATE INDEX IF NOT EXISTS ai_requests_created_at_idx ON ai_requests (created_at
 
 -- Fictitious sample rows (no real patient data; identifiers already masked)
 INSERT INTO ai_requests (question, answer, user_name, feature, response_ms, status, error, model) VALUES
-('מה שעות הפתיחה של המרפאה?', 'המרפאה פתוחה בימים א׳-ה׳ 08:00-20:00, ובשישי 08:00-13:00.', 'אורח', 'clinic_chat', 1240, 'ok', NULL, 'gemini-2.5-flash'),
-('התקשרו אליי ל-***, האם אפשר לקבל טיפול שיניים?', 'לא בטוח, אעביר אותך לנציג אנושי.', 'אורח', 'clinic_chat', 980, 'unsure', NULL, 'gemini-2.5-flash'),
-('איך מבטלים תור?', 'מצטערים, העוזר אינו זמין כרגע. אפשר להתקשר למוקד *5555.', 'אורח', 'clinic_chat', 10003, 'timeout', 'ReadTimeout', 'gemini-2.5-flash');
+('מה שעות הפתיחה של המרפאה?', 'המרפאה פתוחה בימים א׳-ה׳ 08:00-20:00, ובשישי 08:00-13:00.', 'אורח', 'clinic_chat', 1240, 'ok', NULL, 'gemini-flash-lite-latest'),
+('התקשרו אליי ל-***, האם אפשר לקבל טיפול שיניים?', 'לא בטוח, אעביר אותך לנציג אנושי.', 'אורח', 'clinic_chat', 980, 'unsure', NULL, 'gemini-flash-lite-latest'),
+('איך מבטלים תור?', 'מצטערים, העוזר אינו זמין כרגע. אפשר להתקשר למוקד *5555.', 'אורח', 'clinic_chat', 10003, 'timeout', 'ReadTimeout', 'gemini-flash-lite-latest');

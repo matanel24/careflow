@@ -1,12 +1,14 @@
 """Clinic AI assistant: answer a question and log every request.
 
-POST /ai-requests -> mask identifiers -> get an answer -> save a log row (story #157).
+POST /ai-requests -> mask identifiers -> ask Gemini (story #106) -> save a log row (story #157).
 """
+import concurrent.futures
 import time
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ai import client as ai_client
 from ai.logger import log_ai_request
 from ai.masking import mask_identifiers
 from db import get_supabase
@@ -19,9 +21,31 @@ class AIQuestion(BaseModel):
     user_name: str | None = Field(default=None, max_length=100)
 
 
+UNSURE_MESSAGE = "לא בטוח, אעביר לנציג אנושי. אפשר ללחוץ על \"העבר לנציג\" או להתקשר למוקד *5555."
+ERROR_MESSAGE = "מצטערים, העוזר אינו זמין כרגע. אפשר לנסות שוב בעוד רגע או להתקשר למוקד *5555."
+TIMEOUT_MESSAGE = "העוזר לא ענה תוך 10 שניות. השאלה שלך נשארה בתיבה, אפשר לנסות שוב או להתקשר למוקד *5555."
+
+AI_TIMEOUT_SECONDS = 10  # story #162: give up on the model after 10 seconds
+_executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+
+
 def get_answer(question: str) -> dict:
-    """Placeholder until the real model is connected (story #106)."""
-    return {"answer": None, "status": "ok", "model": None, "error": None}
+    """Ask the model. Never raises: a timeout or failure comes back as status 'timeout' / 'error'
+    with a friendly Hebrew message, so the screen never crashes and every failure is logged."""
+    model = ai_client.model_name()
+    future = _executor.submit(ai_client.ask_model, question, timeout=AI_TIMEOUT_SECONDS)
+    try:
+        # total deadline for the whole call (connect + wait for the answer)
+        text = future.result(timeout=AI_TIMEOUT_SECONDS)
+    except (concurrent.futures.TimeoutError, ai_client.httpx.TimeoutException) as exc:
+        future.cancel()
+        error = f"No answer within {AI_TIMEOUT_SECONDS} seconds ({exc.__class__.__name__})"
+        return {"answer": TIMEOUT_MESSAGE, "status": "timeout", "model": model, "error": error}
+    except Exception as exc:
+        return {"answer": ERROR_MESSAGE, "status": "error", "model": model, "error": str(exc) or exc.__class__.__name__}
+    if ai_client.UNSURE_MARKER in text.upper():
+        return {"answer": UNSURE_MESSAGE, "status": "unsure", "model": model, "error": None}
+    return {"answer": text, "status": "ok", "model": model, "error": None}
 
 
 @router.post("", status_code=201)
@@ -30,7 +54,10 @@ def create_ai_request(body: AIQuestion):
     question = body.question.strip()
     if not question:
         raise HTTPException(status_code=422, detail="השאלה לא יכולה להיות ריקה")
-    supabase = get_supabase()  # 503 if .env is missing
+    try:
+        supabase = get_supabase()
+    except HTTPException:
+        supabase = None  # no database in .env: still answer, the log step reports the problem
 
     masked_question = mask_identifiers(question)  # never send identifiers to the model
     start = time.perf_counter()
