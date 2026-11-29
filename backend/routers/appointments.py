@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 from db import get_supabase
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
@@ -13,6 +14,13 @@ CLINIC_HOURS = [
     "15:00",
     "16:00",
 ]
+
+
+class AppointmentCreate(BaseModel):
+    patient_name: str
+    doctor_name: str
+    specialty: str
+    appointment_time: str  # e.g. "2026-11-25 10:00:00+02" or "2026-11-25T10:00"
 
 
 def _extract_date_and_time(appointment_time: str):
@@ -70,5 +78,44 @@ def get_doctor_schedule(
             "available_slots": available_slots,
             "booked_slots": sorted(booked_slots),
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("", status_code=201)
+def create_appointment(payload: AppointmentCreate):
+    req_date, req_time = _extract_date_and_time(payload.appointment_time)
+    if not req_date or not req_time:
+        raise HTTPException(status_code=400, detail="פורמט תאריך/שעה לא תקין")
+
+    try:
+        supabase = get_supabase()
+        existing = (
+            supabase.table("appointments")
+            .select("*")
+            .eq("doctor_name", payload.doctor_name)
+            .neq("status", "cancelled")
+            .execute()
+        )
+
+        for apt in existing.data:
+            apt_date, apt_time = _extract_date_and_time(apt.get("appointment_time", ""))
+            if apt_date == req_date and apt_time == req_time:
+                raise HTTPException(
+                    status_code=409,
+                    detail="השעה כבר תפוסה עבור רופא זה",
+                )
+
+        new_row = {
+            "patient_name": payload.patient_name,
+            "doctor_name": payload.doctor_name,
+            "specialty": payload.specialty,
+            "appointment_time": payload.appointment_time,
+            "status": "scheduled",
+        }
+        inserted = supabase.table("appointments").insert(new_row).execute()
+        return inserted.data[0]
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

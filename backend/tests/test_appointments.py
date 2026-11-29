@@ -65,6 +65,42 @@ def test_doctor_schedule_shows_only_available_slots(client, monkeypatch):
     body = res.json()
     assert "10:00" not in body["available_slots"]
     assert "10:00" in body["booked_slots"]
-    # תור מבוטל (11:00) ותור של רופא אחר (14:00) צריכים להישאר פנויים
     assert "11:00" in body["available_slots"]
     assert "14:00" in body["available_slots"]
+
+
+def test_book_appointment_success(client, monkeypatch):
+    fake = FakeSupabase({"appointments": []})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+
+    payload = {
+        "patient_name": "אורי פינטו",
+        "doctor_name": 'ד"ר רפאל',
+        "specialty": "רפואת משפחה",
+        "appointment_time": "2026-11-25 12:00:00+02",
+    }
+    res = client.post("/appointments", json=payload)
+    assert res.status_code == 201
+    body = res.json()
+    assert body["patient_name"] == "אורי פינטו"
+    assert body["status"] == "scheduled"
+
+
+def test_cannot_double_book_same_slot(client, monkeypatch):
+    fake = FakeSupabase({"appointments": []})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+
+    payload = {
+        "patient_name": "אורי פינטו",
+        "doctor_name": 'ד"ר רפאל',
+        "specialty": "רפואת משפחה",
+        "appointment_time": "2026-11-25 12:00:00+02",
+    }
+    first = client.post("/appointments", json=payload)
+    assert first.status_code == 201
+
+    second = client.post(
+        "/appointments",
+        json={**payload, "patient_name": "מטופל אחר"},
+    )
+    assert second.status_code == 409

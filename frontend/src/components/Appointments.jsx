@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-const DEFAULT_DOCTORS = ['ד"ר רפאל', 'ד"ר כהן', 'ד"ר לוי'];
+const DOCTORS = [
+  { name: 'ד"ר רפאל', specialty: "רפואת משפחה" },
+  { name: 'ד"ר כהן', specialty: "אורטופדיה" },
+  { name: 'ד"ר לוי', specialty: "עיניים" },
+];
 
 export default function Appointments() {
   const [appointments, setAppointments] = useState([]);
@@ -10,14 +14,22 @@ export default function Appointments() {
   const [error, setError] = useState(null);
 
   // Doctor schedule state (#48)
-  const [selectedDoctor, setSelectedDoctor] = useState(DEFAULT_DOCTORS[0]);
+  const [selectedDoctor, setSelectedDoctor] = useState(DOCTORS[0].name);
   const [selectedDate, setSelectedDate] = useState("2026-11-25");
   const [availableSlots, setAvailableSlots] = useState([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [scheduleError, setScheduleError] = useState(null);
   const [scheduleChecked, setScheduleChecked] = useState(false);
 
-  useEffect(() => {
+  // Book appointment state (#47)
+  const [patientName, setPatientName] = useState("");
+  const [bookingDoctor, setBookingDoctor] = useState(DOCTORS[0].name);
+  const [bookingDate, setBookingDate] = useState("2026-11-25");
+  const [bookingTime, setBookingTime] = useState("10:00");
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingFeedback, setBookingFeedback] = useState(null);
+
+  const loadAppointments = () => {
     fetch(`${API_URL}/appointments`)
       .then((res) => {
         if (!res.ok) throw new Error("Failed to load appointments");
@@ -31,18 +43,18 @@ export default function Appointments() {
         setError(err.message);
         setLoading(false);
       });
+  };
+
+  useEffect(() => {
+    loadAppointments();
   }, []);
 
-  const handleCheckSchedule = async (e) => {
-    e.preventDefault();
+  const fetchSchedule = async (doctor, date) => {
     setScheduleLoading(true);
     setScheduleError(null);
 
     try {
-      const params = new URLSearchParams({
-        doctor_name: selectedDoctor,
-        date: selectedDate,
-      });
+      const params = new URLSearchParams({ doctor_name: doctor, date });
       const res = await fetch(`${API_URL}/appointments/schedule?${params}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "שגיאה בטעינת יומן רופא");
@@ -55,6 +67,51 @@ export default function Appointments() {
     }
   };
 
+  const handleCheckSchedule = (e) => {
+    e.preventDefault();
+    fetchSchedule(selectedDoctor, selectedDate);
+  };
+
+  const handleBookAppointment = async (e) => {
+    e.preventDefault();
+    setBookingSubmitting(true);
+    setBookingFeedback(null);
+
+    const doctorObj = DOCTORS.find((d) => d.name === bookingDoctor) || DOCTORS[0];
+    const appointmentTime = `${bookingDate} ${bookingTime}:00+02`;
+
+    try {
+      const res = await fetch(`${API_URL}/appointments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patient_name: patientName,
+          doctor_name: bookingDoctor,
+          specialty: doctorObj.specialty,
+          appointment_time: appointmentTime,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "שגיאה בקביעת התור");
+      }
+
+      setBookingFeedback({
+        type: "success",
+        text: `התור ל-${bookingDoctor} בתאריך ${bookingDate} בשעה ${bookingTime} נקבע בהצלחה!`,
+      });
+      setPatientName("");
+      loadAppointments();
+      if (scheduleChecked && selectedDoctor === bookingDoctor && selectedDate === bookingDate) {
+        fetchSchedule(selectedDoctor, selectedDate);
+      }
+    } catch (err) {
+      setBookingFeedback({ type: "error", text: err.message });
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
+
   if (loading) return <p>טוען תורים...</p>;
   if (error) return <p style={{ color: "red" }}>שגיאה: {error}</p>;
 
@@ -62,7 +119,7 @@ export default function Appointments() {
     <div dir="rtl">
       <section
         style={{
-          marginBottom: "2rem",
+          marginBottom: "1.5rem",
           padding: "1.25rem",
           backgroundColor: "#ffffff",
           borderRadius: "10px",
@@ -83,9 +140,9 @@ export default function Appointments() {
               onChange={(e) => setSelectedDoctor(e.target.value)}
               style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
             >
-              {DEFAULT_DOCTORS.map((doc) => (
-                <option key={doc} value={doc}>
-                  {doc}
+              {DOCTORS.map((doc) => (
+                <option key={doc.name} value={doc.name}>
+                  {doc.name} ({doc.specialty})
                 </option>
               ))}
             </select>
@@ -125,27 +182,139 @@ export default function Appointments() {
 
         {scheduleChecked && !scheduleLoading && (
           <div style={{ marginTop: "1rem" }}>
-            <strong>שעות פנויות ל-{selectedDoctor} בתאריך {selectedDate}:</strong>
+            <strong>שעות פנויות ל-{selectedDoctor} בתאריך {selectedDate} (לחץ לבחירה):</strong>
             {availableSlots.length === 0 ? (
               <p>אין שעות פנויות בתאריך זה.</p>
             ) : (
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
                 {availableSlots.map((slot) => (
-                  <span
+                  <button
+                    type="button"
                     key={slot}
+                    onClick={() => {
+                      setBookingDoctor(selectedDoctor);
+                      setBookingDate(selectedDate);
+                      setBookingTime(slot);
+                    }}
                     style={{
                       padding: "0.4rem 0.8rem",
                       backgroundColor: "#dcfce7",
                       color: "#166534",
+                      border: "1px solid #86efac",
                       borderRadius: "6px",
                       fontWeight: "600",
+                      cursor: "pointer",
                     }}
                   >
                     {slot}
-                  </span>
+                  </button>
                 ))}
               </div>
             )}
+          </div>
+        )}
+      </section>
+
+      <section
+        style={{
+          marginBottom: "2rem",
+          padding: "1.25rem",
+          backgroundColor: "#ffffff",
+          borderRadius: "10px",
+          border: "1px solid #e5e7eb",
+        }}
+      >
+        <h2 style={{ marginTop: 0 }}>קביעת תור חדש</h2>
+        <form
+          onSubmit={handleBookAppointment}
+          style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}
+        >
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              שם המטופל
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="ישראל ישראלי"
+              value={patientName}
+              onChange={(e) => setPatientName(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              רופא
+            </label>
+            <select
+              value={bookingDoctor}
+              onChange={(e) => setBookingDoctor(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            >
+              {DOCTORS.map((doc) => (
+                <option key={doc.name} value={doc.name}>
+                  {doc.name} ({doc.specialty})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              תאריך
+            </label>
+            <input
+              type="date"
+              required
+              value={bookingDate}
+              onChange={(e) => setBookingDate(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              שעה
+            </label>
+            <input
+              type="time"
+              required
+              value={bookingTime}
+              onChange={(e) => setBookingTime(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={bookingSubmitting}
+            style={{
+              padding: "0.55rem 1.2rem",
+              borderRadius: "6px",
+              border: "none",
+              backgroundColor: bookingSubmitting ? "#93c5fd" : "#16a34a",
+              color: "#fff",
+              fontWeight: "bold",
+              cursor: bookingSubmitting ? "not-allowed" : "pointer",
+            }}
+          >
+            {bookingSubmitting ? "קובע תור..." : "קבע תור"}
+          </button>
+        </form>
+
+        {bookingFeedback && (
+          <div
+            style={{
+              marginTop: "1rem",
+              padding: "0.75rem 1rem",
+              borderRadius: "8px",
+              backgroundColor: bookingFeedback.type === "success" ? "#dcfce7" : "#fee2e2",
+              color: bookingFeedback.type === "success" ? "#166534" : "#991b1b",
+              border: `1px solid ${bookingFeedback.type === "success" ? "#86efac" : "#fca5a5"}`,
+            }}
+          >
+            {bookingFeedback.text}
           </div>
         )}
       </section>
