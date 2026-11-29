@@ -77,6 +77,13 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 3. In `main.py` add `from routers import <feature>` and `app.include_router(<feature>.router)`.
 4. Add a row to the API endpoints table above.
 
+## Tests
+Tests live in `backend/tests/` (pytest + FastAPI TestClient). They never touch the real database:
+use the `FakeSupabase` helper from `backend/tests/conftest.py` with `monkeypatch` (example at the top of that file).
+```bash
+docker compose run --rm backend pytest
+```
+
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.
 - Each member works in their own branch: `feature/<name>-<short-description>` (e.g. `feature/ori-list-appointments`).
