@@ -1,7 +1,7 @@
 # CareFlow – Clinic Management System
 
 Software Engineering project 5787 (2026–27).
-Team: Matanel Zaltsman, Evyatar Refua, Ori Pinto, Noam Ziv Hason.
+Team: Matanel Saltsman, Evyatar Refua, Ori Pinto, Noam Ziv Hason.
 
 CareFlow manages a network of clinics: appointments and reception, patient records and prescriptions, pharmacy and inventory, staff and billing, and an AI assistant for the clinic.
 
