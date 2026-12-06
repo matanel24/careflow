@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import LowStockAlert from './LowStockAlert'
 
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -43,6 +44,7 @@ function Medications() {
   return (
     <div dir="rtl" style={{ color: '#1f2937' }}>
       <h2 style={{ color: '#1f2937' }}>מלאי תרופות</h2>
+      <LowStockAlert />
 
       <form onSubmit={handleSearch} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <input
