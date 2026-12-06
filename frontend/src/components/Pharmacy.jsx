@@ -10,6 +10,9 @@ const STATUS_OPTIONS = [
 
 const STATUS_LABELS = { Active: 'פעיל', Dispensed: 'נופק' }
 
+// No login yet: the pharmacist who dispenses is chosen from this list (fictitious names)
+const PHARMACISTS = ['אביתר', 'מיכל כהן', 'יוסי לוי']
+
 function Pharmacy() {
   // Sprint 1: no login yet, so the role is chosen here. Real login comes in a later sprint.
   const [role, setRole] = useState('')
@@ -18,6 +21,9 @@ function Pharmacy() {
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [pharmacist, setPharmacist] = useState('')
+  const [dispensingId, setDispensingId] = useState(null)
+  const [message, setMessage] = useState('')
 
   async function loadPrescriptions(statusFilter = status) {
     const id = idNumber.trim()
@@ -27,6 +33,7 @@ function Pharmacy() {
     }
     setLoading(true)
     setError('')
+    setMessage('')
     setResult(null)
     try {
       const params = new URLSearchParams({ id_number: id, status: statusFilter })
@@ -39,6 +46,47 @@ function Pharmacy() {
     } finally {
       setLoading(false)
     }
+  }
+
+  // Story #21: dispense one Active prescription, then show it as Dispensed with the new stock
+  async function dispense(prescription) {
+    if (!pharmacist) {
+      setError('יש לבחור רוקח לפני ניפוק')
+      return
+    }
+    setDispensingId(prescription.id)
+    setError('')
+    setMessage('')
+    try {
+      const res = await fetch(`${apiUrl}/pharmacy/prescriptions/${prescription.id}/dispense`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pharmacist_name: pharmacist }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.detail || `שגיאת שרת ${res.status}`)
+      markDispensed(prescription, body.stock_quantity)
+      setMessage(`${prescription.medication_name} נופק. נשארו במלאי: ${body.stock_quantity}`)
+    } catch (err) {
+      setError(err.message || 'לא ניתן להתחבר לשרת')
+    } finally {
+      setDispensingId(null)
+    }
+  }
+
+  // Update the table without reloading: this prescription becomes Dispensed, and every row
+  // of the same medication shows the new stock
+  function markDispensed(dispensed, newStock) {
+    setResult((prev) => ({
+      ...prev,
+      prescriptions: prev.prescriptions.map((p) => {
+        if (p.medication_id !== dispensed.medication_id) return p
+        const updated = { ...p, stock_quantity: newStock, in_stock: newStock >= p.quantity }
+        return p.id === dispensed.id
+          ? { ...updated, status: 'Dispensed', dispensed_by: pharmacist }
+          : updated
+      }),
+    }))
   }
 
   function handleSubmit(e) {
@@ -76,6 +124,16 @@ function Pharmacy() {
         </p>
       ) : (
         <>
+          <label style={{ display: 'block', marginBottom: '1rem' }}>
+            רוקח מנפק:{' '}
+            <select value={pharmacist} onChange={(e) => setPharmacist(e.target.value)} style={inputStyle}>
+              <option value="">בחר רוקח</option>
+              {PHARMACISTS.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+
           <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
             <input
               type="text"
@@ -96,6 +154,7 @@ function Pharmacy() {
           </form>
 
           {error && <p style={{ color: 'red' }}>{error}</p>}
+          {message && <p style={{ color: '#065f46', fontWeight: 600 }}>{message}</p>}
 
           {result && (
             <>
@@ -116,6 +175,7 @@ function Pharmacy() {
                       <th style={cell}>בתוקף עד</th>
                       <th style={cell}>סטטוס</th>
                       <th style={cell}>במלאי</th>
+                      <th style={cell}>פעולה</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -130,6 +190,15 @@ function Pharmacy() {
                         <td style={cell}>{STATUS_LABELS[p.status] || p.status}</td>
                         <td style={{ ...cell, color: p.in_stock ? '#065f46' : '#a00', fontWeight: 600 }}>
                           {p.in_stock ? 'כן' : `לא (יש ${p.stock_quantity})`}
+                        </td>
+                        <td style={cell}>
+                          {p.status === 'Active' ? (
+                            <button onClick={() => dispense(p)} disabled={dispensingId !== null}>
+                              {dispensingId === p.id ? 'מנפק...' : 'נפק'}
+                            </button>
+                          ) : (
+                            `נופק${p.dispensed_by ? ` ע"י ${p.dispensed_by}` : ''}`
+                          )}
                         </td>
                       </tr>
                     ))}
