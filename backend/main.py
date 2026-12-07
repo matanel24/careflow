@@ -7,6 +7,7 @@ from routers import ai_requests
 from routers import medications
 from routers import prescriptions
 from routers import pharmacy
+from routers import symptom_check
 
 app = FastAPI(title="CareFlow API")
 app.include_router(appointments.router)
@@ -30,3 +31,4 @@ app.include_router(ai_requests.router)
 app.include_router(medications.router)
 app.include_router(prescriptions.router)
 app.include_router(pharmacy.router)
+app.include_router(symptom_check.router)
