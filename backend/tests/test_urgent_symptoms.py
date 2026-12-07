@@ -66,3 +66,15 @@ def test_urgent_request_is_logged_with_masked_id(client, fake_db, ai_must_not_be
 
 def test_empty_symptoms_rejected(client, fake_db):
     assert client.post("/ai/symptom-check", json={"symptoms": "   "}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "text, flag",
+    [
+        ("כאב חזק בחזה", "כאב או לחץ בחזה"),
+        ("יש לי חום וקשה לנשום", "קושי לנשום"),
+        ("אמא שלי אומרת שהתעלפתי", "איבוד הכרה או עילפון"),
+    ],
+)
+def test_matching_handles_hebrew_prefix_letters_and_strong_pain(text, flag):
+    assert flag in find_red_flags(text)
