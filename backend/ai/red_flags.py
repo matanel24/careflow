@@ -14,7 +14,7 @@ WARNING_MESSAGE = (
 
 # flag name shown to the patient -> phrases (Hebrew, common spellings) that trigger it
 RED_FLAGS: dict[str, tuple[str, ...]] = {
-    "כאב או לחץ בחזה": ("כאב בחזה", "כאבים בחזה", "כאב חזה", "לחץ בחזה", "לוחץ לי בחזה", "צריבה בחזה", "chest pain"),
+    "כאב או לחץ בחזה": ("כאב בחזה", "כאבים בחזה", "כאב חזה", "כאב חזק בחזה", "כאבים חזקים בחזה", "לחץ חזק בחזה", "לחץ בחזה", "לוחץ לי בחזה", "צריבה בחזה", "chest pain"),
     "קושי לנשום": ("קוצר נשימה", "קשיי נשימה", "קושי בנשימה", "קשה לי לנשום", "קשה לנשום", "לא מצליח לנשום",
                     "לא מצליחה לנשום", "נחנק", "נחנקת", "חנק"),
     "איבוד הכרה או עילפון": ("איבוד הכרה", "איבד הכרה", "איבדה הכרה", "איבדתי הכרה", "התעלפות", "התעלף",
@@ -31,6 +31,8 @@ RED_FLAGS: dict[str, tuple[str, ...]] = {
 
 _NOT_LETTERS = re.compile(r"[^\w\s]")
 _SPACES = re.compile(r"\s+")
+# A Hebrew word can start with one attached prefix letter ("וקשה לנשום", "שכאב בחזה").
+_HEBREW_PREFIX = "[ובהלכמש]?"
 
 
 def _normalize(text: str) -> str:
@@ -43,8 +45,10 @@ def find_red_flags(text: str | None) -> list[str]:
     if not text:
         return []
     normalized = f" {_normalize(text)} "
-    found = []
-    for flag, phrases in RED_FLAGS.items():
-        if any(f" {_normalize(p)}" in normalized for p in phrases):
-            found.append(flag)
-    return found
+    return [flag for flag, phrases in RED_FLAGS.items() if any(_contains(normalized, p) for p in phrases)]
+
+
+def _contains(normalized_text: str, phrase: str) -> bool:
+    """True if the phrase starts a word in the text, with or without one Hebrew prefix letter."""
+    pattern = r"\s" + _HEBREW_PREFIX + re.escape(_normalize(phrase))
+    return re.search(pattern, normalized_text) is not None
