@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import LowStockAlert from './LowStockAlert'
 
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -24,6 +25,7 @@ function Pharmacy() {
   const [pharmacist, setPharmacist] = useState('')
   const [dispensingId, setDispensingId] = useState(null)
   const [message, setMessage] = useState('')
+  const [stockVersion, setStockVersion] = useState(0)
 
   async function loadPrescriptions(statusFilter = status) {
     const id = idNumber.trim()
@@ -66,6 +68,7 @@ function Pharmacy() {
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.detail || `שגיאת שרת ${res.status}`)
       markDispensed(prescription, body.stock_quantity)
+      setStockVersion((v) => v + 1) // reload the low-stock banner
       setMessage(`${prescription.medication_name} נופק. נשארו במלאי: ${body.stock_quantity}`)
     } catch (err) {
       setError(err.message || 'לא ניתן להתחבר לשרת')
@@ -108,6 +111,7 @@ function Pharmacy() {
   return (
     <div dir="rtl" style={{ color: '#1f2937' }}>
       <h2 style={{ color: '#1f2937' }}>בית מרקחת: מרשמים של מטופל</h2>
+      <LowStockAlert refreshKey={stockVersion} />
 
       <label style={{ display: 'block', marginBottom: '1rem' }}>
         תפקיד:{' '}
