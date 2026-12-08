@@ -45,3 +45,65 @@ def create_patient(patient: PatientCreate):
         if "duplicate key" in error_msg.lower() or "23505" in error_msg:
             raise HTTPException(status_code=400, detail="מטופל עם מספר תעודת זהות זה כבר קיים במערכת")
         raise HTTPException(status_code=500, detail=f"שגיאה בשמירת המטופל: {error_msg}")
+
+
+@router.get("/{patient_id}/history")
+def get_patient_history(patient_id: int):
+    """Return a patient's profile along with allergies, chronic conditions, and past diagnoses."""
+    if patient_id <= 0:
+        raise HTTPException(status_code=404, detail="המטופל לא נמצא במערכת")
+
+    supabase = get_supabase()
+    try:
+        patient_res = (
+            supabase.table("patients")
+            .select("id, full_name, id_number, phone, birth_date")
+            .eq("id", patient_id)
+            .limit(1)
+            .execute()
+        )
+        if not patient_res.data:
+            raise HTTPException(status_code=404, detail="המטופל לא נמצא במערכת")
+
+        allergies = (
+            supabase.table("patient_allergies")
+            .select("id, allergen, severity")
+            .eq("patient_id", patient_id)
+            .order("severity", desc=False)
+            .execute()
+            .data
+        ) or []
+        allergies.sort(
+            key=lambda a: (0 if a.get("severity") == "critical" else 1, str(a.get("allergen") or ""))
+        )
+
+        conditions = (
+            supabase.table("patient_conditions")
+            .select("id, condition_name, since")
+            .eq("patient_id", patient_id)
+            .order("since", desc=True)
+            .execute()
+            .data
+        ) or []
+        conditions.sort(key=lambda c: str(c.get("since") or ""), reverse=True)
+
+        diagnoses = (
+            supabase.table("diagnoses")
+            .select("id, diagnosis, diagnosed_at, doctor_name")
+            .eq("patient_id", patient_id)
+            .order("diagnosed_at", desc=True)
+            .execute()
+            .data
+        ) or []
+        diagnoses.sort(key=lambda d: str(d.get("diagnosed_at") or ""), reverse=True)
+
+        return {
+            "patient": patient_res.data[0],
+            "allergies": allergies,
+            "conditions": conditions,
+            "diagnoses": diagnoses,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"שגיאה בטעינת ההיסטוריה הרפואית: {str(e)}")
