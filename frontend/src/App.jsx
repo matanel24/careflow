@@ -5,6 +5,7 @@ import Medications from './components/Medications'
 import PrescriptionForm from './components/PrescriptionForm'
 import Pharmacy from './components/Pharmacy'
 import MedicalHistory from './components/MedicalHistory'
+import SymptomChecker from './components/SymptomChecker'
 
 function App() {
   const [healthStatus, setHealthStatus] = useState('בודק חיבור לשרת...')
@@ -76,6 +77,7 @@ function App() {
     { id: 'medical-history', title: 'היסטוריה רפואית', owner: 'נועם' },
     { id: 'new-prescription', title: 'מרשם חדש', owner: 'נועם' },
     { id: 'ai-assistant', title: 'שאל את העוזר', owner: 'מתנאל' },
+    { id: 'symptom-check', title: 'בדיקת סימפטומים', owner: 'מתנאל' },
   ]
 
   const inputStyle = {
@@ -173,6 +175,7 @@ function App() {
 
         {activeSection === 'medications' && <Medications />}
         {activeSection === 'pharmacy' && <Pharmacy />}
+        {activeSection === 'symptom-check' && <SymptomChecker onBook={() => setActiveSection('appointments')} />}
 
         {activeSection === 'add-patient' && (
           <div style={{ maxWidth: '480px' }}>
