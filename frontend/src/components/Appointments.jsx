@@ -8,13 +8,18 @@ const DOCTORS = [
   { name: 'ד"ר לוי', specialty: "עיניים" },
 ];
 
-export default function Appointments() {
+// Story #128: the doctor who treats the recommended specialty (unknown -> family medicine)
+const doctorForSpecialty = (specialty) =>
+  (DOCTORS.find((d) => d.specialty === specialty) || DOCTORS[0]).name;
+
+export default function Appointments({ initialSpecialty }) {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   // Doctor schedule state (#48)
-  const [selectedDoctor, setSelectedDoctor] = useState(DOCTORS[0].name);
+  const initialDoctor = initialSpecialty ? doctorForSpecialty(initialSpecialty) : DOCTORS[0].name;
+  const [selectedDoctor, setSelectedDoctor] = useState(initialDoctor);
   const [selectedDate, setSelectedDate] = useState("2026-11-25");
   const [availableSlots, setAvailableSlots] = useState([]);
   const [scheduleLoading, setScheduleLoading] = useState(false);
@@ -23,7 +28,8 @@ export default function Appointments() {
 
   // Book appointment state (#47)
   const [patientName, setPatientName] = useState("");
-  const [bookingDoctor, setBookingDoctor] = useState(DOCTORS[0].name);
+  const [bookingDoctor, setBookingDoctor] = useState(initialDoctor);
+  const [nextFreeSlots, setNextFreeSlots] = useState([]);
   const [bookingDate, setBookingDate] = useState("2026-11-25");
   const [bookingTime, setBookingTime] = useState("10:00");
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
@@ -48,6 +54,22 @@ export default function Appointments() {
   useEffect(() => {
     loadAppointments();
   }, []);
+
+  // #128: when opened from a recommendation, show the doctor's nearest free slots first
+  useEffect(() => {
+    if (!initialSpecialty) return;
+    const params = new URLSearchParams({ doctor_name: initialDoctor, limit: "5" });
+    fetch(`${API_URL}/appointments/next-free?${params}`)
+      .then((res) => (res.ok ? res.json() : { slots: [] }))
+      .then((data) => setNextFreeSlots(data.slots || []))
+      .catch(() => setNextFreeSlots([]));
+  }, [initialSpecialty, initialDoctor]);
+
+  const chooseNextFreeSlot = (slot) => {
+    setBookingDoctor(initialDoctor);
+    setBookingDate(slot.date);
+    setBookingTime(slot.time);
+  };
 
   const fetchSchedule = async (doctor, date) => {
     setScheduleLoading(true);
@@ -117,6 +139,48 @@ export default function Appointments() {
 
   return (
     <div dir="rtl">
+      {initialSpecialty && (
+        <section
+          style={{
+            marginBottom: "1.5rem",
+            padding: "1.25rem",
+            backgroundColor: "#f0fdf4",
+            borderRadius: "10px",
+            border: "1px solid #86efac",
+          }}
+        >
+          <h2 style={{ marginTop: 0 }}>
+            התורים הקרובים ב{initialSpecialty} — {initialDoctor}
+          </h2>
+          {nextFreeSlots.length === 0 ? (
+            <p>אין שעות פנויות בשבועיים הקרובים.</p>
+          ) : (
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              {nextFreeSlots.map((slot) => (
+                <button
+                  type="button"
+                  key={`${slot.date} ${slot.time}`}
+                  onClick={() => chooseNextFreeSlot(slot)}
+                  style={{
+                    padding: "0.4rem 0.8rem",
+                    backgroundColor: "#dcfce7",
+                    color: "#166534",
+                    border: "1px solid #86efac",
+                    borderRadius: "6px",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                  }}
+                >
+                  {new Date(`${slot.date}T00:00`).toLocaleDateString("he-IL")} {slot.time}
+                </button>
+              ))}
+            </div>
+          )}
+          <p style={{ marginBottom: 0, fontSize: "0.9rem", color: "#4b5563" }}>
+            לחיצה על שעה ממלאת אותה בטופס "קביעת תור חדש" למטה.
+          </p>
+        </section>
+      )}
       <section
         style={{
           marginBottom: "1.5rem",

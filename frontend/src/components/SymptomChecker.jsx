@@ -99,7 +99,7 @@ function SymptomChecker({ onBook }) {
               onClick={() => onBook(result.specialty)}
               style={{ marginTop: '0.75rem', padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', backgroundColor: '#15803d', color: 'white', cursor: 'pointer' }}
             >
-              קבע תור
+              קבע תור ב{result.specialty}
             </button>
           )}
         </div>
