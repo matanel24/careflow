@@ -1,10 +1,14 @@
-"""Pharmacy screen API (Story #20 "View patient's active prescriptions").
+"""Pharmacy screen API.
+
+Story #20 "View patient's active prescriptions": GET /pharmacy/prescriptions
+Story #21 "Dispense a prescription": POST /pharmacy/prescriptions/{id}/dispense
 
 Uses the shared prescriptions table (created by Noam in database/migrations/002_prescriptions.sql).
 """
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 from db import get_supabase
 
 router = APIRouter(prefix="/pharmacy", tags=["pharmacy"])
@@ -87,3 +91,42 @@ def get_patient_prescriptions(id_number: str, status: str = "Active"):
         "patient": {"full_name": patient["full_name"], "id_number": patient["id_number"]},
         "prescriptions": prescriptions,
     }
+
+
+class DispenseRequest(BaseModel):
+    pharmacist_name: str
+
+
+# Error codes raised by the SQL function dispense_prescription (005_dispensing.sql)
+DISPENSE_ERRORS = {
+    "PRESCRIPTION_NOT_FOUND": (404, "המרשם לא נמצא"),
+    "ALREADY_DISPENSED": (409, "המרשם כבר נופק"),
+    "NOT_ENOUGH_STOCK": (409, "אין מספיק מלאי לניפוק המרשם"),
+    "PRESCRIPTION_EXPIRED": (400, "תוקף המרשם פג, אי אפשר לנפק אותו"),
+}
+
+
+@router.post("/prescriptions/{prescription_id}/dispense")
+def dispense_prescription(prescription_id: int, request: DispenseRequest):
+    """Dispense one prescription: status -> Dispensed, stock goes down, a dispensing record is saved.
+
+    All the checks and updates run inside ONE SQL function (one transaction), so a failure
+    in the middle never leaves the prescription and the stock out of sync.
+    """
+    pharmacist = request.pharmacist_name.strip()
+    if not pharmacist:
+        raise HTTPException(status_code=400, detail="יש לבחור רוקח")
+
+    supabase = get_supabase()  # raises 503 if .env is missing
+    try:
+        result = supabase.rpc(
+            "dispense_prescription",
+            {"p_prescription_id": prescription_id, "p_pharmacist": pharmacist},
+        ).execute()
+    except Exception as e:
+        for code, (status_code, message) in DISPENSE_ERRORS.items():
+            if code in str(e):
+                raise HTTPException(status_code=status_code, detail=message)
+        raise HTTPException(status_code=500, detail=f"שגיאה בניפוק המרשם: {e}")
+
+    return result.data
