@@ -4,6 +4,7 @@ import AiAssistant from './components/AiAssistant'
 import Medications from './components/Medications'
 import PrescriptionForm from './components/PrescriptionForm'
 import Pharmacy from './components/Pharmacy'
+import MedicalHistory from './components/MedicalHistory'
 import SymptomChecker from './components/SymptomChecker'
 
 function App() {
@@ -73,6 +74,7 @@ function App() {
     { id: 'medications', title: 'מלאי תרופות', owner: 'אביתר' },
     { id: 'pharmacy', title: 'בית מרקחת', owner: 'אביתר' },
     { id: 'add-patient', title: 'הוסף מטופל', owner: 'נועם' },
+    { id: 'medical-history', title: 'היסטוריה רפואית', owner: 'נועם' },
     { id: 'new-prescription', title: 'מרשם חדש', owner: 'נועם' },
     { id: 'ai-assistant', title: 'שאל את העוזר', owner: 'מתנאל' },
     { id: 'symptom-check', title: 'בדיקת סימפטומים', owner: 'מתנאל' },
@@ -272,6 +274,7 @@ function App() {
         )}
 
         {activeSection === 'ai-assistant' && <AiAssistant />}
+        {activeSection === 'medical-history' && <MedicalHistory />}
         {activeSection === 'new-prescription' && <PrescriptionForm />}
       </main>
     </div>

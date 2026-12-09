@@ -71,6 +71,7 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 | GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
 | GET | `/appointments` | List appointments sorted by appointment_time | Ori |
 | GET | `/medications` | List medication inventory sorted by name (low stock shown in red) | Evyatar |
+| GET | `/patients/{id}/history` | Patient medical history (allergies, chronic conditions, diagnoses) | Noam |
 ## Adding a new endpoint
 1. Create `backend/routers/<feature>.py` with an `APIRouter`.
 2. Use `get_supabase()` from `db.py` to read/write the database.

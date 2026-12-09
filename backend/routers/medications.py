@@ -22,3 +22,24 @@ def get_medications(search: str | None = None):
         return response.data
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"שגיאה בטעינת המלאי: {e}")
+
+
+@router.get("/low-stock")
+def get_low_stock_medications():
+    """Story #24 "Low stock alert": medications whose stock is below their minimum.
+
+    The Supabase client cannot compare two columns (stock_quantity < min_stock),
+    so we load the few columns needed and compare in Python.
+    """
+    supabase = get_supabase()  # raises 503 if .env is missing
+    try:
+        rows = (
+            supabase.table("medications")
+            .select("id, name, stock_quantity, min_stock")
+            .order("name", desc=False)
+            .execute()
+        ).data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"שגיאה בבדיקת המלאי הנמוך: {e}")
+
+    return [m for m in rows if (m.get("stock_quantity") or 0) < (m.get("min_stock") or 0)]
