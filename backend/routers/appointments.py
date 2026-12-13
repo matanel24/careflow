@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query
@@ -19,6 +19,9 @@ CLINIC_HOURS = [
     "15:00",
     "16:00",
 ]
+
+
+SATURDAY = 5  # datetime.weekday(): the clinic is closed on Saturday
 
 
 class AppointmentCreate(BaseModel):
@@ -94,6 +97,48 @@ def get_doctor_schedule(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+def _now_in_clinic() -> datetime:
+    """Current time in Israel (a function, so tests can freeze it)."""
+    return datetime.now(CLINIC_TZ)
+
+
+@router.get("/next-free")
+def get_next_free_slots(
+    doctor_name: str = Query(..., description="שם הרופא"),
+    limit: int = Query(5, ge=1, le=20, description="כמה שעות להחזיר"),
+    days: int = Query(14, ge=1, le=60, description="כמה ימים קדימה לחפש"),
+):
+    """The nearest free slots of one doctor, from now on, earliest first (story #128)."""
+    try:
+        existing = (
+            get_supabase()
+            .table("appointments")
+            .select("appointment_time")
+            .eq("doctor_name", doctor_name)
+            .neq("status", "cancelled")
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    booked = {_extract_date_and_time(apt.get("appointment_time", "")) for apt in existing.data}
+    now = _now_in_clinic()
+    free = []
+    for offset in range(days):
+        day = now + timedelta(days=offset)
+        if day.weekday() == SATURDAY:
+            continue
+        date = day.strftime("%Y-%m-%d")
+        for slot in CLINIC_HOURS:
+            if offset == 0 and slot <= now.strftime("%H:%M"):
+                continue  # this hour has already started today
+            if (date, slot) not in booked:
+                free.append({"date": date, "time": slot})
+                if len(free) == limit:
+                    return {"doctor_name": doctor_name, "slots": free}
+    return {"doctor_name": doctor_name, "slots": free}
 
 
 @router.post("", status_code=201)

@@ -10,6 +10,12 @@ import SymptomChecker from './components/SymptomChecker'
 function App() {
   const [healthStatus, setHealthStatus] = useState('בודק חיבור לשרת...')
   const [activeSection, setActiveSection] = useState('add-patient')
+  // #128: specialty recommended by the symptom checker, preselected in the appointments screen
+  const [bookingSpecialty, setBookingSpecialty] = useState(null)
+  const openBookingFor = (specialty) => {
+    setBookingSpecialty(specialty)
+    setActiveSection('appointments')
+  }
 
   const [fullName, setFullName] = useState('')
   const [idNumber, setIdNumber] = useState('')
@@ -138,7 +144,7 @@ function App() {
           return (
             <button
               key={section.id}
-              onClick={() => setActiveSection(section.id)}
+              onClick={() => { setBookingSpecialty(null); setActiveSection(section.id) }}
               style={{
                 padding: '1.25rem',
                 borderRadius: '10px',
@@ -170,12 +176,12 @@ function App() {
         }}
       >
         {activeSection === 'appointments' && (
-          <Appointments />
+          <Appointments key={bookingSpecialty} initialSpecialty={bookingSpecialty} />
         )}
 
         {activeSection === 'medications' && <Medications />}
         {activeSection === 'pharmacy' && <Pharmacy />}
-        {activeSection === 'symptom-check' && <SymptomChecker onBook={() => setActiveSection('appointments')} />}
+        {activeSection === 'symptom-check' && <SymptomChecker onBook={openBookingFor} />}
 
         {activeSection === 'add-patient' && (
           <div style={{ maxWidth: '480px' }}>
