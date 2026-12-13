@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import LowStockAlert from './LowStockAlert'
+import ReceiveShipment from './ReceiveShipment'
 
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -8,6 +9,7 @@ function Medications() {
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [stockVersion, setStockVersion] = useState(0)
 
   async function loadMedications(text = search) {
     setLoading(true)
@@ -36,6 +38,12 @@ function Medications() {
     loadMedications(search)
   }
 
+  // Story #23: after a shipment is saved, reload the list and the low-stock banner right away
+  function handleReceived() {
+    loadMedications(search)
+    setStockVersion((v) => v + 1)
+  }
+
   function clearSearch() {
     setSearch('')
     loadMedications('')
@@ -44,7 +52,8 @@ function Medications() {
   return (
     <div dir="rtl" style={{ color: '#1f2937' }}>
       <h2 style={{ color: '#1f2937' }}>מלאי תרופות</h2>
-      <LowStockAlert />
+      <LowStockAlert refreshKey={stockVersion} />
+      <ReceiveShipment medications={medications} onReceived={handleReceived} />
 
       <form onSubmit={handleSearch} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <input
@@ -126,6 +135,6 @@ function formatDate(value) {
 }
 
 const cell = { border: '1px solid #ccc', padding: '0.4rem 0.8rem' }
-const expiredBadge = { marginRight: '0.5rem', backgroundColor: '#b91c1c', color: 'white', borderRadius: '4px', padding: '0 0.4rem' }
+const expiredBadge = { display: 'inline-block', whiteSpace: 'nowrap', marginRight: '0.5rem', backgroundColor: '#b91c1c', color: 'white', borderRadius: '4px', padding: '0 0.4rem' }
 
 export default Medications
