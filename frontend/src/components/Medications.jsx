@@ -86,17 +86,16 @@ function Medications() {
             {medications.map((med) => {
               const isLow = med.stock_quantity < med.min_stock
               return (
-                <tr
-                  key={med.id}
-                  style={isLow ? { backgroundColor: '#fdd', color: '#a00' } : undefined}
-                  title={isLow ? 'מתחת למלאי המינימלי' : undefined}
-                >
+                <tr key={med.id} style={rowStyle(med, isLow)} title={rowTitle(med, isLow)}>
                   <td style={cell}>{med.name}</td>
                   <td style={cell}>{med.dosage}</td>
                   <td style={cell}>{med.stock_quantity}</td>
                   <td style={cell}>{med.min_stock}</td>
                   <td style={cell}>{med.batch_number || '-'}</td>
-                  <td style={cell}>{formatDate(med.expiry_date)}</td>
+                  <td style={cell}>
+                    {formatDate(med.expiry_date)}
+                    {med.is_expired && <strong style={expiredBadge}>פג תוקף</strong>}
+                  </td>
                 </tr>
               )
             })}
@@ -107,6 +106,19 @@ function Medications() {
   )
 }
 
+// Story #25: an expired medication is the most urgent, so its red style wins over low stock
+function rowStyle(med, isLow) {
+  if (med.is_expired) return { backgroundColor: '#fee2e2', color: '#b91c1c', fontWeight: 600 }
+  if (isLow) return { backgroundColor: '#fdd', color: '#a00' }
+  return undefined
+}
+
+function rowTitle(med, isLow) {
+  if (med.is_expired) return 'פג תוקף: אסור לנפק'
+  if (isLow) return 'מתחת למלאי המינימלי'
+  return undefined
+}
+
 function formatDate(value) {
   if (!value) return '-'
   const [y, m, d] = value.split('-')
@@ -114,5 +126,6 @@ function formatDate(value) {
 }
 
 const cell = { border: '1px solid #ccc', padding: '0.4rem 0.8rem' }
+const expiredBadge = { marginRight: '0.5rem', backgroundColor: '#b91c1c', color: 'white', borderRadius: '4px', padding: '0 0.4rem' }
 
 export default Medications
