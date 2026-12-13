@@ -26,6 +26,8 @@ function Pharmacy() {
   const [dispensingId, setDispensingId] = useState(null)
   const [message, setMessage] = useState('')
   const [stockVersion, setStockVersion] = useState(0)
+  // Story #25: why a dispense failed, shown next to that prescription's row ({prescriptionId: message})
+  const [rowErrors, setRowErrors] = useState({})
 
   async function loadPrescriptions(statusFilter = status) {
     const id = idNumber.trim()
@@ -37,6 +39,7 @@ function Pharmacy() {
     setError('')
     setMessage('')
     setResult(null)
+    setRowErrors({})
     try {
       const params = new URLSearchParams({ id_number: id, status: statusFilter })
       const res = await fetch(`${apiUrl}/pharmacy/prescriptions?${params}`)
@@ -59,6 +62,7 @@ function Pharmacy() {
     setDispensingId(prescription.id)
     setError('')
     setMessage('')
+    setRowErrors((prev) => ({ ...prev, [prescription.id]: undefined }))
     try {
       const res = await fetch(`${apiUrl}/pharmacy/prescriptions/${prescription.id}/dispense`, {
         method: 'POST',
@@ -66,7 +70,10 @@ function Pharmacy() {
         body: JSON.stringify({ pharmacist_name: pharmacist }),
       })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.detail || `שגיאת שרת ${res.status}`)
+      if (!res.ok) {
+        setRowErrors((prev) => ({ ...prev, [prescription.id]: body.detail || `שגיאת שרת ${res.status}` }))
+        return
+      }
       markDispensed(prescription, body.stock_quantity)
       setStockVersion((v) => v + 1) // reload the low-stock banner
       setMessage(`${prescription.medication_name} נופק. נשארו במלאי: ${body.stock_quantity}`)
@@ -202,6 +209,11 @@ function Pharmacy() {
                             </button>
                           ) : (
                             `נופק${p.dispensed_by ? ` ע"י ${p.dispensed_by}` : ''}`
+                          )}
+                          {rowErrors[p.id] && (
+                            <div role="alert" style={{ color: '#b91c1c', fontWeight: 600, marginTop: '0.25rem' }}>
+                              {rowErrors[p.id]}
+                            </div>
                           )}
                         </td>
                       </tr>
