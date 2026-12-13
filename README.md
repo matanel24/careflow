@@ -50,6 +50,7 @@ careflow/
    ```
    (Windows PowerShell: `copy .env.example .env`)
    Without `.env` the app still starts, but database requests return `503 Database is not configured`.
+   `SUPABASE_KEY` must be the **service_role** key, not the anon key: Row-Level Security is on for every table (migration 010), so only the backend can read the data.
 3. Build and start everything:
    ```bash
    docker compose up --build
@@ -77,6 +78,7 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 2. Use `get_supabase()` from `db.py` to read/write the database.
 3. In `main.py` add `from routers import <feature>` and `app.include_router(<feature>.router)`.
 4. Add a row to the API endpoints table above.
+5. A new table in a migration: add `ALTER TABLE public.<table> ENABLE ROW LEVEL SECURITY;` and do **not** grant it to `anon`.
 
 ## Clinic AI assistant (story #106)
 The "שאל את העוזר" screen is a chat. The backend sends the question (identifiers masked) to
