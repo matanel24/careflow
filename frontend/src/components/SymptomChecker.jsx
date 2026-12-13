@@ -4,6 +4,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 // Patient symptom checker.
 // Story #133: emergency (red-flag) symptoms show a red 101 warning above everything else.
+// Story #9: other symptoms get a recommended specialty from the AI, with a "book" button
+// and a disclaimer that this is not a medical diagnosis.
 function SymptomChecker({ onBook }) {
   const [symptoms, setSymptoms] = useState('')
   const [result, setResult] = useState(null)
@@ -86,6 +88,11 @@ function SymptomChecker({ onBook }) {
             <div style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>מומלץ לפנות ל: {result.specialty}</div>
           )}
           {result.reason && <div style={{ marginTop: '0.35rem' }}>{result.reason}</div>}
+          {(result.status === 'timeout' || result.status === 'error') && (
+            <div style={{ marginTop: '0.35rem', fontSize: '0.85rem', color: '#b45309' }}>
+              הבדיקה החכמה לא זמינה כרגע. אפשר לנסות שוב בעוד רגע.
+            </div>
+          )}
           {onBook && (
             <button
               type="button"

@@ -45,8 +45,11 @@ def build_system_prompt(clinic_info: str) -> str:
     )
 
 
-def ask_model(question: str, timeout: float = 10.0) -> str:
+def ask_model(question: str, timeout: float = 10.0, system_prompt: str | None = None, json_output: bool = False) -> str:
     """Send the (already masked) question to Gemini and return the answer text.
+
+    system_prompt: instructions for the model (default: the clinic-questions prompt, story #106).
+    json_output: ask Gemini to answer with JSON only (used by the symptom checker, story #9).
 
     Raises AIError if the key is missing, the call fails, or the answer is empty.
     Raises httpx.TimeoutException if the model does not answer within `timeout` seconds.
@@ -56,14 +59,17 @@ def ask_model(question: str, timeout: float = 10.0) -> str:
         raise AIError("GEMINI_API_KEY is not set in .env")
 
     model = model_name()
+    generation_config = {
+        "temperature": 0.2,
+        "maxOutputTokens": 1024,
+        "thinkingConfig": thinking_config(model),
+    }
+    if json_output:
+        generation_config["responseMimeType"] = "application/json"
     payload = {
-        "system_instruction": {"parts": [{"text": build_system_prompt(load_clinic_info())}]},
+        "system_instruction": {"parts": [{"text": system_prompt or build_system_prompt(load_clinic_info())}]},
         "contents": [{"role": "user", "parts": [{"text": question}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 1024,
-            "thinkingConfig": thinking_config(model),
-        },
+        "generationConfig": generation_config,
     }
     try:
         res = httpx.post(
