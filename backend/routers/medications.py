@@ -2,6 +2,8 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, field_validator
+
 from db import get_supabase
 
 router = APIRouter(prefix="/medications", tags=["medications"])
@@ -68,3 +70,70 @@ def get_low_stock_medications():
         raise HTTPException(status_code=500, detail=f"שגיאה בבדיקת המלאי הנמוך: {e}")
 
     return [m for m in rows if (m.get("stock_quantity") or 0) < (m.get("min_stock") or 0)]
+
+
+class Shipment(BaseModel):
+    """Story #23 "Receive a shipment": what the pharmacist types in the form.
+    Invalid values return 422 with a Hebrew message per field (shown next to that field)."""
+
+    quantity: int
+    batch_number: str
+    expiry_date: date
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def positive_whole_number(cls, value):
+        # bool is a subclass of int in Python, so True must be rejected explicitly
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError("הכמות חייבת להיות מספר שלם וחיובי")
+        return value
+
+    @field_validator("batch_number")
+    @classmethod
+    def batch_not_empty(cls, value: str):
+        if not value.strip():
+            raise ValueError("יש להזין מספר אצווה")
+        return value.strip()
+
+    @field_validator("expiry_date")
+    @classmethod
+    def not_already_expired(cls, value: date):
+        if value < clinic_today():
+            raise ValueError("תאריך התפוגה כבר עבר, אי אפשר לקלוט משלוח פג תוקף")
+        return value
+
+
+@router.post("/{medication_id}/receive")
+def receive_shipment(medication_id: int, shipment: Shipment):
+    """Story #23: add a received quantity to an existing medication and update its batch and expiry.
+
+    Note: the read and the update are two calls. With one pharmacist (our case) this is fine;
+    with many at once it should move into one SQL function, like dispensing (005/011).
+    """
+    supabase = get_supabase()  # raises 503 if .env is missing
+    try:
+        rows = (
+            supabase.table("medications")
+            .select(STOCK_COLUMNS)
+            .eq("id", medication_id)
+            .limit(1)
+            .execute()
+        ).data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"שגיאה בטעינת התרופה: {e}")
+
+    if not rows:
+        raise HTTPException(status_code=404, detail="התרופה לא נמצאה")
+
+    changes = {
+        "stock_quantity": (rows[0].get("stock_quantity") or 0) + shipment.quantity,
+        "batch_number": shipment.batch_number,
+        "expiry_date": shipment.expiry_date.isoformat(),
+    }
+    try:
+        updated = supabase.table("medications").update(changes).eq("id", medication_id).execute().data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"שגיאה בשמירת המשלוח: {e}")
+
+    saved = updated[0] if updated else {**rows[0], **changes}
+    return with_expiry_flag(saved, clinic_today())
