@@ -6,6 +6,7 @@ import PrescriptionForm from './components/PrescriptionForm'
 import Pharmacy from './components/Pharmacy'
 import MedicalHistory from './components/MedicalHistory'
 import SymptomChecker from './components/SymptomChecker'
+import VisitSummaryForm from './components/VisitSummaryForm'
 
 function App() {
   const [healthStatus, setHealthStatus] = useState('בודק חיבור לשרת...')
@@ -75,6 +76,7 @@ function App() {
     { id: 'pharmacy', title: 'בית מרקחת', owner: 'אביתר' },
     { id: 'add-patient', title: 'הוסף מטופל', owner: 'נועם' },
     { id: 'medical-history', title: 'היסטוריה רפואית', owner: 'נועם' },
+    { id: 'visit-summary', title: 'סיכום ביקור', owner: 'נועם' },
     { id: 'new-prescription', title: 'מרשם חדש', owner: 'נועם' },
     { id: 'ai-assistant', title: 'שאל את העוזר', owner: 'מתנאל' },
     { id: 'symptom-check', title: 'בדיקת סימפטומים', owner: 'מתנאל' },
@@ -275,6 +277,7 @@ function App() {
 
         {activeSection === 'ai-assistant' && <AiAssistant />}
         {activeSection === 'medical-history' && <MedicalHistory />}
+        {activeSection === 'visit-summary' && <VisitSummaryForm />}
         {activeSection === 'new-prescription' && <PrescriptionForm />}
       </main>
     </div>
