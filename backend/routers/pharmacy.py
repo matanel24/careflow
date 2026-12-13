@@ -2,9 +2,11 @@
 
 Story #20 "View patient's active prescriptions": GET /pharmacy/prescriptions
 Story #21 "Dispense a prescription": POST /pharmacy/prescriptions/{id}/dispense
+Story #25 "Block expired medications": an expired medication is not dispensed (HTTP 400 with the date)
 
 Uses the shared prescriptions table (created by Noam in database/migrations/002_prescriptions.sql).
 """
+import re
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
@@ -105,6 +107,25 @@ DISPENSE_ERRORS = {
     "PRESCRIPTION_EXPIRED": (400, "תוקף המרשם פג, אי אפשר לנפק אותו"),
 }
 
+# Story #25: raised by dispense_prescription (011_block_expired.sql) as 'MEDICATION_EXPIRED 2026-10-31'
+MEDICATION_EXPIRED = re.compile(r"MEDICATION_EXPIRED (\d{4})-(\d{2})-(\d{2})")
+
+
+def dispense_error(error: Exception) -> HTTPException:
+    """Turn an error from the SQL function into an HTTP error with a Hebrew message."""
+    text = str(error)
+    expired = MEDICATION_EXPIRED.search(text)
+    if expired:
+        year, month, day = expired.groups()
+        return HTTPException(
+            status_code=400,
+            detail=f"התרופה פגת תוקף ({day}/{month}/{year}), אין לנפק",
+        )
+    for code, (status_code, message) in DISPENSE_ERRORS.items():
+        if code in text:
+            return HTTPException(status_code=status_code, detail=message)
+    return HTTPException(status_code=500, detail=f"שגיאה בניפוק המרשם: {error}")
+
 
 @router.post("/prescriptions/{prescription_id}/dispense")
 def dispense_prescription(prescription_id: int, request: DispenseRequest):
@@ -124,9 +145,6 @@ def dispense_prescription(prescription_id: int, request: DispenseRequest):
             {"p_prescription_id": prescription_id, "p_pharmacist": pharmacist},
         ).execute()
     except Exception as e:
-        for code, (status_code, message) in DISPENSE_ERRORS.items():
-            if code in str(e):
-                raise HTTPException(status_code=status_code, detail=message)
-        raise HTTPException(status_code=500, detail=f"שגיאה בניפוק המרשם: {e}")
+        raise dispense_error(e)
 
     return result.data
