@@ -97,11 +97,28 @@ def get_patient_history(patient_id: int):
         ) or []
         diagnoses.sort(key=lambda d: str(d.get("diagnosed_at") or ""), reverse=True)
 
+        visit_summaries = (
+            supabase.table("visit_summaries")
+            .select(
+                "id, patient_id, appointment_id, doctor_name, visit_date, "
+                "chief_complaint, clinical_findings, diagnosis, follow_up_instructions, created_at"
+            )
+            .eq("patient_id", patient_id)
+            .order("visit_date", desc=True)
+            .execute()
+            .data
+        ) or []
+        visit_summaries.sort(
+            key=lambda v: (str(v.get("visit_date") or ""), str(v.get("created_at") or "")),
+            reverse=True,
+        )
+
         return {
             "patient": patient_res.data[0],
             "allergies": allergies,
             "conditions": conditions,
             "diagnoses": diagnoses,
+            "visit_summaries": visit_summaries,
         }
     except HTTPException:
         raise

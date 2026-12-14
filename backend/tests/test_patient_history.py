@@ -70,6 +70,7 @@ def test_get_patient_history_returns_all_sections_sorted(client, monkeypatch):
         "patient_allergies",
         "patient_conditions",
         "diagnoses",
+        "visit_summaries",
     ]
 
 

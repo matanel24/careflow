@@ -17,7 +17,7 @@ async function fetchPatientHistoryJson(patientId) {
 }
 
 export function MedicalHistoryRecord({ history }) {
-  const { patient, allergies = [], conditions = [], diagnoses = [] } = history
+  const { patient, allergies = [], conditions = [], diagnoses = [], visit_summaries: visitSummaries = [] } = history
   const { criticalAllergies, mildAllergies } = partitionAllergies(allergies)
   const hasHistory = hasRecordedHistory(history)
 
@@ -189,6 +189,49 @@ export function MedicalHistoryRecord({ history }) {
                   ))}
                 </tbody>
               </table>
+            )}
+          </section>
+
+          <section aria-label="סיכומי ביקור קליניים" style={sectionCard}>
+            <h3 style={sectionTitle}>סיכומי ביקור קליניים</h3>
+            {visitSummaries.length === 0 ? (
+              <p style={mutedText}>אין סיכומי ביקור מתועדים.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {visitSummaries.map((summary) => (
+                  <article
+                    key={summary.id}
+                    data-testid="visit-summary-item"
+                    style={{
+                      padding: '0.9rem 1rem',
+                      borderRadius: '8px',
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <strong style={{ color: '#0f172a' }}>{summary.diagnosis}</strong>
+                      <span style={{ color: '#475569', fontSize: '0.9rem' }}>
+                        {formatDate(summary.visit_date)} • {summary.doctor_name}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.95rem', color: '#1e293b' }}>
+                      <strong>תלונה עיקרית:</strong> {summary.chief_complaint}
+                    </div>
+                    <div style={{ fontSize: '0.95rem', color: '#1e293b' }}>
+                      <strong>ממצאים קליניים:</strong> {summary.clinical_findings}
+                    </div>
+                    {summary.follow_up_instructions && (
+                      <div style={{ fontSize: '0.95rem', color: '#334155' }}>
+                        <strong>הנחיות מעקב:</strong> {summary.follow_up_instructions}
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
             )}
           </section>
         </div>

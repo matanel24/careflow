@@ -23,6 +23,7 @@ export function hasRecordedHistory(history) {
   return Boolean(
     history.allergies?.length ||
       history.conditions?.length ||
-      history.diagnoses?.length,
+      history.diagnoses?.length ||
+      history.visit_summaries?.length,
   )
 }
