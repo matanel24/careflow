@@ -24,3 +24,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# E2E test reports
+tests/e2e/reports/
