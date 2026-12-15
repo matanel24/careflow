@@ -57,7 +57,8 @@ def test_doctor_schedule_shows_only_available_slots(client, monkeypatch):
                     "appointment_time": "2026-11-25 14:00:00+02",
                     "status": "scheduled",
                 },
-            ]
+            ],
+            "doctor_blocked_slots": [],
         }
     )
     monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
@@ -75,7 +76,7 @@ def test_doctor_schedule_shows_only_available_slots(client, monkeypatch):
 
 
 def test_book_appointment_success(client, monkeypatch):
-    fake = FakeSupabase({"appointments": []})
+    fake = FakeSupabase({"appointments": [], "doctor_blocked_slots": []})
     monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
 
     payload = {
@@ -92,7 +93,7 @@ def test_book_appointment_success(client, monkeypatch):
 
 
 def test_cannot_double_book_same_slot(client, monkeypatch):
-    fake = FakeSupabase({"appointments": []})
+    fake = FakeSupabase({"appointments": [], "doctor_blocked_slots": []})
     monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
 
     payload = {
@@ -123,7 +124,7 @@ SUPABASE_ROW = {
 
 
 def test_schedule_uses_israel_time_from_supabase_utc(client, monkeypatch):
-    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)], "doctor_blocked_slots": []})
     monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
     body = client.get(
         "/appointments/schedule", params={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25"}
@@ -133,7 +134,7 @@ def test_schedule_uses_israel_time_from_supabase_utc(client, monkeypatch):
 
 
 def test_cannot_double_book_when_supabase_returns_utc(client, monkeypatch):
-    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)], "doctor_blocked_slots": []})
     monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
     res = client.post(
         "/appointments",
@@ -157,7 +158,7 @@ def test_invalid_time_returns_400(client, monkeypatch):
 
 
 def test_cancel_appointment_releases_slot_for_rebooking(client, monkeypatch):
-    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)], "doctor_blocked_slots": []})
     monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
     monkeypatch.setattr(
         "routers.appointments._now_in_clinic",
@@ -225,3 +226,83 @@ def test_cancel_past_appointment_returns_400(client, monkeypatch):
 
     res = client.patch("/appointments/1/cancel")
     assert res.status_code == 400
+
+
+def test_block_and_unblock_slot_workflow(client, monkeypatch):
+    fake = FakeSupabase({"appointments": [], "doctor_blocked_slots": []})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+
+    block_res = client.post(
+        "/appointments/block-slot",
+        json={
+            "doctor_name": 'ד"ר רפאל',
+            "date": "2026-11-25",
+            "slot_time": "13:00",
+            "reason": "ישיבת צוות",
+        },
+    )
+    assert block_res.status_code == 201
+    blocked_id = block_res.json()["id"]
+
+    schedule_res = client.get(
+        "/appointments/schedule",
+        params={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25"},
+    )
+    assert "13:00" not in schedule_res.json()["available_slots"]
+    assert "13:00" in schedule_res.json()["blocked_slots"]
+
+    book_blocked_res = client.post(
+        "/appointments",
+        json={
+            "patient_name": "מטופל חסום",
+            "doctor_name": 'ד"ר רפאל',
+            "specialty": "רפואת משפחה",
+            "appointment_time": "2026-11-25 13:00:00+02",
+        },
+    )
+    assert book_blocked_res.status_code == 409
+
+    unblock_res = client.delete(f"/appointments/blocked-slots/{blocked_id}")
+    assert unblock_res.status_code == 200
+
+    schedule_after = client.get(
+        "/appointments/schedule",
+        params={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25"},
+    )
+    assert "13:00" in schedule_after.json()["available_slots"]
+
+
+def test_block_slot_conflicts_and_not_found(client, monkeypatch):
+    fake = FakeSupabase(
+        {
+            "appointments": [dict(SUPABASE_ROW)],
+            "doctor_blocked_slots": [
+                {
+                    "id": 5,
+                    "doctor_name": 'ד"ר רפאל',
+                    "blocked_date": "2026-11-25",
+                    "slot_time": "15:00",
+                    "reason": "",
+                }
+            ],
+        }
+    )
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+
+    # Booked slot (10:00) -> 409
+    res_booked = client.post(
+        "/appointments/block-slot",
+        json={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25", "slot_time": "10:00"},
+    )
+    assert res_booked.status_code == 409
+
+    # Already blocked slot (15:00) -> 409
+    res_dup = client.post(
+        "/appointments/block-slot",
+        json={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25", "slot_time": "15:00"},
+    )
+    assert res_dup.status_code == 409
+
+    # Delete non-existent block -> 404
+    res_missing = client.delete("/appointments/blocked-slots/999")
+    assert res_missing.status_code == 404

@@ -8,6 +8,17 @@ const DOCTORS = [
   { name: 'ד"ר לוי', specialty: "עיניים" },
 ];
 
+const CLINIC_SLOTS = [
+  "09:00",
+  "10:00",
+  "11:00",
+  "12:00",
+  "13:00",
+  "14:00",
+  "15:00",
+  "16:00",
+];
+
 // Story #128: the doctor who treats the recommended specialty (unknown -> family medicine)
 const doctorForSpecialty = (specialty) =>
   (DOCTORS.find((d) => d.specialty === specialty) || DOCTORS[0]).name;
@@ -39,6 +50,16 @@ export default function Appointments({ initialSpecialty }) {
   const [cancellingId, setCancellingId] = useState(null);
   const [cancelFeedback, setCancelFeedback] = useState(null);
 
+  // Block unavailable slots state (#51)
+  const [blockDoctor, setBlockDoctor] = useState(initialDoctor);
+  const [blockDate, setBlockDate] = useState("2026-11-25");
+  const [blockSlotTime, setBlockSlotTime] = useState("13:00");
+  const [blockReason, setBlockReason] = useState("");
+  const [blockedSlots, setBlockedSlots] = useState([]);
+  const [blockSubmitting, setBlockSubmitting] = useState(false);
+  const [unblockingId, setUnblockingId] = useState(null);
+  const [blockFeedback, setBlockFeedback] = useState(null);
+
   const loadAppointments = () => {
     fetch(`${API_URL}/appointments`)
       .then((res) => {
@@ -55,9 +76,25 @@ export default function Appointments({ initialSpecialty }) {
       });
   };
 
+  const loadBlockedSlots = async (doctor, date) => {
+    try {
+      const params = new URLSearchParams({ doctor_name: doctor, date });
+      const res = await fetch(`${API_URL}/appointments/blocked-slots?${params}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setBlockedSlots(Array.isArray(data) ? data : []);
+    } catch {
+      // ignore transient error
+    }
+  };
+
   useEffect(() => {
     loadAppointments();
   }, []);
+
+  useEffect(() => {
+    loadBlockedSlots(blockDoctor, blockDate);
+  }, [blockDoctor, blockDate]);
 
   // #128: when opened from a recommendation, show the doctor's nearest free slots first
   useEffect(() => {
@@ -163,6 +200,71 @@ export default function Appointments({ initialSpecialty }) {
       setCancelFeedback({ type: "error", text: err.message });
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleBlockSlot = async (e) => {
+    e.preventDefault();
+    setBlockSubmitting(true);
+    setBlockFeedback(null);
+
+    try {
+      const res = await fetch(`${API_URL}/appointments/block-slot`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          doctor_name: blockDoctor,
+          date: blockDate,
+          slot_time: blockSlotTime,
+          reason: blockReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "שגיאה בחסימת השעה");
+      }
+
+      setBlockFeedback({
+        type: "success",
+        text: `השעה ${blockSlotTime} עבור ${blockDoctor} בתאריך ${blockDate} נחסמה בהצלחה.`,
+      });
+      setBlockReason("");
+      await loadBlockedSlots(blockDoctor, blockDate);
+      if (scheduleChecked && selectedDoctor === blockDoctor && selectedDate === blockDate) {
+        fetchSchedule(selectedDoctor, selectedDate);
+      }
+    } catch (err) {
+      setBlockFeedback({ type: "error", text: err.message });
+    } finally {
+      setBlockSubmitting(false);
+    }
+  };
+
+  const handleUnblockSlot = async (slotId) => {
+    setUnblockingId(slotId);
+    setBlockFeedback(null);
+
+    try {
+      const res = await fetch(`${API_URL}/appointments/blocked-slots/${slotId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "שגיאה בביטול החסימה");
+      }
+
+      setBlockFeedback({
+        type: "success",
+        text: "החסימה הוסרה והשעה חזרה להיות זמינה.",
+      });
+      await loadBlockedSlots(blockDoctor, blockDate);
+      if (scheduleChecked && selectedDoctor === blockDoctor && selectedDate === blockDate) {
+        fetchSchedule(selectedDoctor, selectedDate);
+      }
+    } catch (err) {
+      setBlockFeedback({ type: "error", text: err.message });
+    } finally {
+      setUnblockingId(null);
     }
   };
 
@@ -309,6 +411,147 @@ export default function Appointments({ initialSpecialty }) {
             )}
           </div>
         )}
+      </section>
+
+      <section
+        style={{
+          marginBottom: "1.5rem",
+          padding: "1.25rem",
+          backgroundColor: "#ffffff",
+          borderRadius: "10px",
+          border: "1px solid #e5e7eb",
+        }}
+      >
+        <h2 style={{ marginTop: 0 }}>חסימת שעות לא זמינות לרופא</h2>
+        <form
+          onSubmit={handleBlockSlot}
+          style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end" }}
+        >
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              רופא
+            </label>
+            <select
+              value={blockDoctor}
+              onChange={(e) => setBlockDoctor(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            >
+              {DOCTORS.map((doc) => (
+                <option key={doc.name} value={doc.name}>
+                  {doc.name} ({doc.specialty})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              תאריך
+            </label>
+            <input
+              type="date"
+              required
+              value={blockDate}
+              onChange={(e) => setBlockDate(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              שעה לחסימה
+            </label>
+            <select
+              value={blockSlotTime}
+              onChange={(e) => setBlockSlotTime(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            >
+              {CLINIC_SLOTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: "0.3rem", fontWeight: "600" }}>
+              סיבה (אופציונלי)
+            </label>
+            <input
+              type="text"
+              placeholder="ישיבת צוות / חופשה"
+              value={blockReason}
+              onChange={(e) => setBlockReason(e.target.value)}
+              style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid #d1d5db" }}
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={blockSubmitting}
+            style={{
+              padding: "0.55rem 1.2rem",
+              borderRadius: "6px",
+              border: "none",
+              backgroundColor: blockSubmitting ? "#fca5a5" : "#b91c1c",
+              color: "#fff",
+              fontWeight: "bold",
+              cursor: blockSubmitting ? "not-allowed" : "pointer",
+            }}
+          >
+            {blockSubmitting ? "חוסם..." : "חסום שעה"}
+          </button>
+        </form>
+
+        {blockFeedback && (
+          <div
+            style={{
+              marginTop: "1rem",
+              padding: "0.75rem 1rem",
+              borderRadius: "8px",
+              backgroundColor: blockFeedback.type === "success" ? "#dcfce7" : "#fee2e2",
+              color: blockFeedback.type === "success" ? "#166534" : "#991b1b",
+              border: `1px solid ${blockFeedback.type === "success" ? "#86efac" : "#fca5a5"}`,
+            }}
+          >
+            {blockFeedback.text}
+          </div>
+        )}
+
+        <div style={{ marginTop: "1rem" }}>
+          <strong>שעות חסומות עבור {blockDoctor} בתאריך {blockDate}:</strong>
+          {blockedSlots.length === 0 ? (
+            <p style={{ marginBottom: 0, color: "#4b5563" }}>אין שעות חסומות לתאריך זה.</p>
+          ) : (
+            <ul style={{ marginTop: "0.5rem", paddingRight: "1.25rem" }}>
+              {blockedSlots.map((b) => (
+                <li key={b.id} style={{ marginBottom: "0.4rem" }}>
+                  <span>
+                    <strong>{String(b.slot_time).slice(0, 5)}</strong>
+                    {b.reason ? ` — ${b.reason}` : ""}
+                  </span>{" "}
+                  <button
+                    type="button"
+                    disabled={unblockingId === b.id}
+                    onClick={() => handleUnblockSlot(b.id)}
+                    style={{
+                      marginRight: "0.5rem",
+                      padding: "0.2rem 0.6rem",
+                      borderRadius: "5px",
+                      border: "1px solid #d1d5db",
+                      backgroundColor: "#f3f4f6",
+                      color: "#111827",
+                      cursor: unblockingId === b.id ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    {unblockingId === b.id ? "משחרר..." : "בטל חסימה"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <section
