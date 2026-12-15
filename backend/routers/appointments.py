@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+﻿from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query
@@ -31,13 +31,8 @@ class AppointmentCreate(BaseModel):
     appointment_time: str  # e.g. "2026-11-25 10:00:00+02" or "2026-11-25T10:00"
 
 
-def _extract_date_and_time(appointment_time: str):
-    """Return (YYYY-MM-DD, HH:MM) in Israel time.
-
-    Supabase returns timestamptz in UTC (10:00+02 comes back as "...T08:00:00+00:00"),
-    so times with an offset are converted to Asia/Jerusalem before comparing slots.
-    Times without an offset are taken as Israel time.
-    """
+def _parse_appointment_dt(appointment_time: str):
+    """Parse an appointment timestamp into a timezone-aware Asia/Jerusalem datetime."""
     text = str(appointment_time).strip().replace(" ", "T", 1)
     # Python accepts "+02:00" but not the short "+02" that the screen sends
     if len(text) >= 3 and text[-3] in "+-" and text[-2:].isdigit():
@@ -45,9 +40,22 @@ def _extract_date_and_time(appointment_time: str):
     try:
         value = datetime.fromisoformat(text)
     except ValueError:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=CLINIC_TZ)
+    return value.astimezone(CLINIC_TZ)
+
+
+def _extract_date_and_time(appointment_time: str):
+    """Return (YYYY-MM-DD, HH:MM) in Israel time.
+
+    Supabase returns timestamptz in UTC (10:00+02 comes back as "...T08:00:00+00:00"),
+    so times with an offset are converted to Asia/Jerusalem before comparing slots.
+    Times without an offset are taken as Israel time.
+    """
+    value = _parse_appointment_dt(appointment_time)
+    if value is None:
         return "", ""
-    if value.tzinfo is not None:
-        value = value.astimezone(CLINIC_TZ)
     return value.strftime("%Y-%m-%d"), value.strftime("%H:%M")
 
 
@@ -174,6 +182,52 @@ def create_appointment(payload: AppointmentCreate):
         }
         inserted = supabase.table("appointments").insert(new_row).execute()
         return inserted.data[0]
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.patch("/{appointment_id}/cancel")
+def cancel_appointment(appointment_id: int):
+    try:
+        supabase = get_supabase()
+        existing = (
+            supabase.table("appointments")
+            .select("*")
+            .eq("id", appointment_id)
+            .execute()
+        )
+        rows = existing.data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="התור לא נמצא")
+
+        apt = rows[0]
+        status = apt.get("status")
+        if status in ("cancelled", "arrived"):
+            raise HTTPException(
+                status_code=409,
+                detail="לא ניתן לבטל תור שכבר בוטל או שהמטופל כבר הגיע אליו",
+            )
+
+        apt_dt = _parse_appointment_dt(apt.get("appointment_time", ""))
+        now = _now_in_clinic()
+        if apt_dt is not None and apt_dt < now:
+            raise HTTPException(status_code=400, detail="לא ניתן לבטל תור שעבר")
+
+        update_payload = {
+            "status": "cancelled",
+            "cancelled_at": now.isoformat(),
+        }
+        updated = (
+            supabase.table("appointments")
+            .update(update_payload)
+            .eq("id", appointment_id)
+            .execute()
+        )
+        if updated.data:
+            return updated.data[0]
+        return {**apt, **update_payload}
     except HTTPException:
         raise
     except Exception as e:
