@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -34,6 +34,10 @@ export default function Appointments({ initialSpecialty }) {
   const [bookingTime, setBookingTime] = useState("10:00");
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingFeedback, setBookingFeedback] = useState(null);
+
+  // Cancel appointment state (#50 / #183)
+  const [cancellingId, setCancellingId] = useState(null);
+  const [cancelFeedback, setCancelFeedback] = useState(null);
 
   const loadAppointments = () => {
     fetch(`${API_URL}/appointments`)
@@ -131,6 +135,34 @@ export default function Appointments({ initialSpecialty }) {
       setBookingFeedback({ type: "error", text: err.message });
     } finally {
       setBookingSubmitting(false);
+    }
+  };
+
+  const handleCancelAppointment = async (apt) => {
+    setCancellingId(apt.id);
+    setCancelFeedback(null);
+
+    try {
+      const res = await fetch(`${API_URL}/appointments/${apt.id}/cancel`, {
+        method: "PATCH",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "שגיאה בביטול התור");
+      }
+
+      setCancelFeedback({
+        type: "success",
+        text: `התור של ${apt.patient_name} בוטל והשעה שוחררה ביומן.`,
+      });
+      loadAppointments();
+      if (scheduleChecked) {
+        fetchSchedule(selectedDoctor, selectedDate);
+      }
+    } catch (err) {
+      setCancelFeedback({ type: "error", text: err.message });
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -384,6 +416,22 @@ export default function Appointments({ initialSpecialty }) {
       </section>
 
       <h2>תורים קרובים</h2>
+
+      {cancelFeedback && (
+        <div
+          style={{
+            marginBottom: "1rem",
+            padding: "0.75rem 1rem",
+            borderRadius: "8px",
+            backgroundColor: cancelFeedback.type === "success" ? "#dcfce7" : "#fee2e2",
+            color: cancelFeedback.type === "success" ? "#166534" : "#991b1b",
+            border: `1px solid ${cancelFeedback.type === "success" ? "#86efac" : "#fca5a5"}`,
+          }}
+        >
+          {cancelFeedback.text}
+        </div>
+      )}
+
       {appointments.length === 0 ? (
         <p>אין תורים להצגה.</p>
       ) : (
@@ -395,18 +443,44 @@ export default function Appointments({ initialSpecialty }) {
               <th>התמחות</th>
               <th>מועד התור</th>
               <th>סטטוס</th>
+              <th>פעולות</th>
             </tr>
           </thead>
           <tbody>
-            {appointments.map((apt) => (
-              <tr key={apt.id}>
-                <td>{apt.patient_name}</td>
-                <td>{apt.doctor_name}</td>
-                <td>{apt.specialty}</td>
-                <td>{new Date(apt.appointment_time).toLocaleString("he-IL")}</td>
-                <td>{apt.status}</td>
-              </tr>
-            ))}
+            {appointments.map((apt) => {
+              const isCancelling = cancellingId === apt.id;
+              return (
+                <tr key={apt.id}>
+                  <td>{apt.patient_name}</td>
+                  <td>{apt.doctor_name}</td>
+                  <td>{apt.specialty}</td>
+                  <td>{new Date(apt.appointment_time).toLocaleString("he-IL")}</td>
+                  <td>{apt.status}</td>
+                  <td>
+                    {apt.status === "scheduled" ? (
+                      <button
+                        type="button"
+                        disabled={isCancelling}
+                        onClick={() => handleCancelAppointment(apt)}
+                        style={{
+                          padding: "0.35rem 0.75rem",
+                          borderRadius: "6px",
+                          border: "1px solid #fca5a5",
+                          backgroundColor: isCancelling ? "#fee2e2" : "#dc2626",
+                          color: "#fff",
+                          fontWeight: "600",
+                          cursor: isCancelling ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {isCancelling ? "מבטל..." : "ביטול תור"}
+                      </button>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
