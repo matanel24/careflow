@@ -1,4 +1,9 @@
+﻿from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from tests.conftest import FakeSupabase
+
+CLINIC_TZ = ZoneInfo("Asia/Jerusalem")
 
 
 def test_list_appointments(client, monkeypatch):
@@ -105,6 +110,7 @@ def test_cannot_double_book_same_slot(client, monkeypatch):
     )
     assert second.status_code == 409
 
+
 # Supabase returns timestamptz in UTC: an appointment booked for 10:00+02 comes back as 08:00+00:00
 SUPABASE_ROW = {
     "id": 1,
@@ -147,4 +153,75 @@ def test_invalid_time_returns_400(client, monkeypatch):
         "/appointments",
         json={"patient_name": "א", "doctor_name": "ב", "specialty": "ג", "appointment_time": "מחר"},
     )
+    assert res.status_code == 400
+
+
+def test_cancel_appointment_releases_slot_for_rebooking(client, monkeypatch):
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+    monkeypatch.setattr(
+        "routers.appointments._now_in_clinic",
+        lambda: datetime(2026, 11, 20, 9, 0, tzinfo=CLINIC_TZ),
+    )
+
+    cancel_res = client.patch("/appointments/1/cancel")
+    assert cancel_res.status_code == 200
+    cancelled = cancel_res.json()
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["cancelled_at"] is not None
+
+    schedule_res = client.get(
+        "/appointments/schedule",
+        params={"doctor_name": 'ד"ר רפאל', "date": "2026-11-25"},
+    )
+    assert "10:00" in schedule_res.json()["available_slots"]
+
+    rebook_res = client.post(
+        "/appointments",
+        json={
+            "patient_name": "מטופל חדש",
+            "doctor_name": 'ד"ר רפאל',
+            "specialty": "רפואת משפחה",
+            "appointment_time": "2026-11-25 10:00:00+02",
+        },
+    )
+    assert rebook_res.status_code == 201
+
+
+def test_cancel_nonexistent_appointment_returns_404(client, monkeypatch):
+    fake = FakeSupabase({"appointments": []})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+
+    res = client.patch("/appointments/999/cancel")
+    assert res.status_code == 404
+
+
+def test_cancel_already_cancelled_or_arrived_returns_409(client, monkeypatch):
+    fake = FakeSupabase(
+        {
+            "appointments": [
+                {**SUPABASE_ROW, "id": 10, "status": "cancelled"},
+                {**SUPABASE_ROW, "id": 11, "status": "arrived"},
+            ]
+        }
+    )
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+    monkeypatch.setattr(
+        "routers.appointments._now_in_clinic",
+        lambda: datetime(2026, 11, 20, 9, 0, tzinfo=CLINIC_TZ),
+    )
+
+    assert client.patch("/appointments/10/cancel").status_code == 409
+    assert client.patch("/appointments/11/cancel").status_code == 409
+
+
+def test_cancel_past_appointment_returns_400(client, monkeypatch):
+    fake = FakeSupabase({"appointments": [dict(SUPABASE_ROW)]})
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+    monkeypatch.setattr(
+        "routers.appointments._now_in_clinic",
+        lambda: datetime(2026, 11, 26, 9, 0, tzinfo=CLINIC_TZ),
+    )
+
+    res = client.patch("/appointments/1/cancel")
     assert res.status_code == 400
