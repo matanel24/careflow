@@ -306,3 +306,25 @@ def test_block_slot_conflicts_and_not_found(client, monkeypatch):
     # Delete non-existent block -> 404
     res_missing = client.delete("/appointments/blocked-slots/999")
     assert res_missing.status_code == 404
+
+
+def test_check_in_appointment_success_and_conflicts(client, monkeypatch):
+    fake = FakeSupabase(
+        {
+            "appointments": [
+                dict(SUPABASE_ROW),
+                {**SUPABASE_ROW, "id": 2, "status": "cancelled"},
+                {**SUPABASE_ROW, "id": 3, "status": "arrived"},
+            ]
+        }
+    )
+    monkeypatch.setattr("routers.appointments.get_supabase", lambda: fake)
+
+    ok_res = client.patch("/appointments/1/check-in")
+    assert ok_res.status_code == 200
+    assert ok_res.json()["status"] == "arrived"
+    assert ok_res.json()["arrived_at"] is not None
+
+    assert client.patch("/appointments/999/check-in").status_code == 404
+    assert client.patch("/appointments/2/check-in").status_code == 409
+    assert client.patch("/appointments/3/check-in").status_code == 409

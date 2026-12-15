@@ -327,6 +327,47 @@ def create_appointment(payload: AppointmentCreate):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.patch("/{appointment_id}/check-in")
+def check_in_appointment(appointment_id: int):
+    try:
+        supabase = get_supabase()
+        existing = (
+            supabase.table("appointments")
+            .select("*")
+            .eq("id", appointment_id)
+            .execute()
+        )
+        rows = existing.data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="התור לא נמצא")
+
+        apt = rows[0]
+        status = apt.get("status")
+        if status == "cancelled":
+            raise HTTPException(status_code=409, detail="לא ניתן לבצע צ'ק-אין לתור מבוטל")
+        if status == "arrived":
+            raise HTTPException(status_code=409, detail="המטופל כבר ביצע צ'ק-אין לתור זה")
+
+        now_iso = _now_in_clinic().isoformat()
+        update_payload = {
+            "status": "arrived",
+            "arrived_at": now_iso,
+        }
+        updated = (
+            supabase.table("appointments")
+            .update(update_payload)
+            .eq("id", appointment_id)
+            .execute()
+        )
+        if updated.data:
+            return updated.data[0]
+        return {**apt, **update_payload}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.patch("/{appointment_id}/cancel")
 def cancel_appointment(appointment_id: int):
     try:
