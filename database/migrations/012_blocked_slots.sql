@@ -8,5 +8,10 @@
   unique (doctor_name, blocked_date, slot_time)
 );
 
-GRANT ALL ON TABLE public.doctor_blocked_slots TO anon, authenticated, service_role;
-GRANT USAGE, SELECT ON SEQUENCE public.doctor_blocked_slots_id_seq TO anon, authenticated, service_role;
+-- Security (migration 010): only the backend (service_role key) may read or write this table.
+-- The REVOKE lines also fix the table if an earlier version of this file was already run.
+ALTER TABLE public.doctor_blocked_slots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.doctor_blocked_slots FROM anon, authenticated;
+REVOKE ALL ON SEQUENCE public.doctor_blocked_slots_id_seq FROM anon, authenticated;
+GRANT ALL ON TABLE public.doctor_blocked_slots TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.doctor_blocked_slots_id_seq TO service_role;
