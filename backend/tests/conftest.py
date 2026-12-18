@@ -1,4 +1,4 @@
-"""Shared test helpers for the whole team.
+﻿"""Shared test helpers for the whole team.
 
 Tests must never touch the real Supabase database. Use the FakeSupabase helper:
 
@@ -89,6 +89,9 @@ class FakeQuery:
         if self.call["action"] == "update":
             for r in result:
                 r.update(self.call["payload"])
+        elif self.call["action"] == "delete":
+            to_delete = {id(r) for r in result}
+            self.db.data[self.call["table"]] = [r for r in rows if id(r) not in to_delete]
         return FakeResult(list(result))
 
 
