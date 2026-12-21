@@ -83,6 +83,7 @@ Full live list with "try it": http://localhost:8000/docs
 | GET | `/medications` | Medication inventory (search, low stock) |
 | POST | `/medications/{id}/receive` | Receive a shipment (stock goes up) |
 | GET | `/pharmacy/prescriptions` | A patient's prescriptions by ID number |
+| POST | `/pharmacy/prescriptions/{id}/dispense` | Dispense a prescription (blocks expired medications) |
 | POST | `/prescriptions` | Issue a digital prescription |
 | POST | `/patients` | Add a patient |
 | GET | `/patients/{id}/history` | Medical history (allergies, conditions, diagnoses) |
