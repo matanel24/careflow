@@ -14,7 +14,7 @@ CareFlow manages a network of clinics: appointments and reception, patient recor
 ## Project structure
 ```
 careflow/
-├── frontend/              React (Vite) – start screen
+├── frontend/              React (Vite) – all the screens
 │   ├── src/
 │   └── Dockerfile
 ├── backend/               Python (FastAPI) – API server
@@ -23,6 +23,8 @@ careflow/
 │   ├── routers/           one file per feature (e.g. ai_requests.py)
 │   ├── requirements.txt
 │   └── Dockerfile
+├── database/migrations/   SQL files, run in number order in Supabase
+├── tests/e2e/             Playwright end-to-end tests + run_all_tests.py
 ├── docker-compose.yml     runs frontend + backend together
 ├── .env.example           template – copy to .env
 └── .env                   secrets – NOT in Git (each member keeps their own)
@@ -61,18 +63,31 @@ careflow/
    - Backend health check: http://localhost:8000/health
    - API docs (all endpoints, try them live): http://localhost:8000/docs
 
-To stop: `Ctrl+C`, then `docker compose down`.
+5. First time on a new database only: run the SQL files in `database/migrations/` in number order (001, 002, ... 012) in Supabase -> SQL Editor.
+
+Run in the background instead: `docker compose up -d --build`. To stop: `docker compose down` (or `Ctrl+C` if it runs in the foreground).
 After changing `requirements.txt` or `package.json`, rebuild: `docker compose up --build -V`.
 
 ## API endpoints
-| Method | Path | Description | Owner |
-|---|---|---|---|
-| GET | `/health` | Server status | Noam |
-| POST | `/ai-requests` | Ask the clinic AI assistant; every request is logged | Matanel |
-| GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
-| GET | `/appointments` | List appointments sorted by appointment_time | Ori |
-| GET | `/medications` | List medication inventory sorted by name (low stock shown in red) | Evyatar |
-| GET | `/patients/{id}/history` | Patient medical history (allergies, chronic conditions, diagnoses) | Noam |
+Full live list with "try it": http://localhost:8000/docs
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | Server status |
+| POST / GET | `/ai-requests` | Ask the clinic AI assistant (logged); latest AI log rows |
+| POST | `/ai/symptom-check` | Symptoms: emergency warning (101) or a recommended specialty |
+| GET | `/appointments` | List appointments |
+| POST | `/appointments` | Book an appointment (409 if the hour is taken) |
+| GET | `/appointments/schedule` | A doctor's free hours on a date |
+| GET | `/appointments/next-free` | A doctor's nearest free slots |
+| GET | `/medications` | Medication inventory (search, low stock) |
+| POST | `/medications/{id}/receive` | Receive a shipment (stock goes up) |
+| GET | `/pharmacy/prescriptions` | A patient's prescriptions by ID number |
+| POST | `/prescriptions` | Issue a digital prescription |
+| POST | `/patients` | Add a patient |
+| GET | `/patients/{id}/history` | Medical history (allergies, conditions, diagnoses) |
+| POST / GET | `/visit-summaries` | Save / read a visit summary |
+
 ## Adding a new endpoint
 1. Create `backend/routers/<feature>.py` with an `APIRouter`.
 2. Use `get_supabase()` from `db.py` to read/write the database.
@@ -111,14 +126,36 @@ Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `fea
 - DB change: `database/migrations/001_ai_logging.sql` (run once in Supabase → SQL Editor).
 
 ## Tests
-Tests live in `backend/tests/` (pytest + FastAPI TestClient). They never touch the real database:
-use the `FakeSupabase` helper from `backend/tests/conftest.py` with `monkeypatch` (example at the top of that file).
+There are two kinds of tests. Run both before a release.
+
+| Kind | What it checks | Where | Needs the site running? |
+|---|---|---|---|
+| Unit / API (pytest) | Backend logic with a fake database (`FakeSupabase`), never the real one | `backend/tests/` | No |
+| End-to-end (Playwright) | The real site in a browser, against the real Supabase database | `tests/e2e/` | Yes |
+
+### 1. Backend tests (pytest)
 ```bash
 docker compose run --rm backend pytest
 ```
 
-### End-to-end (system) tests
-Phase E tests live in `tests/e2e/` (Python + Playwright). They open the real running site, so start it with `docker compose up -d --build`, then run `python tests/e2e/run_all_tests.py`. Setup and rules: [tests/e2e/README.md](tests/e2e/README.md).
+### 2. End-to-end tests (Playwright)
+One time per computer (Python 3.10+ required):
+```bash
+pip install -r tests/e2e/requirements.txt
+python -m playwright install chromium
+```
+Every time: start the site, then run all the tests with one command:
+```bash
+docker compose up -d --build
+python tests/e2e/run_all_tests.py
+```
+The program prints the date and time and saves a JUnit report in `tests/e2e/reports/`.
+Watch the browser: `python tests/e2e/run_all_tests.py --headed --slowmo 500`.
+One test only: `python -m pytest tests/e2e/test_tc01_red_flag.py -c tests/e2e/pytest.ini`.
+
+The E2E tests need `.env` with the real Supabase service_role key, and TC03 (AI assistant) also needs a working `GEMINI_API_KEY`. They create data whose names start with `E2E-`; delete it with `delete from appointments where patient_name like 'E2E-%';` (and the same for patients). More in [tests/e2e/README.md](tests/e2e/README.md).
+
+The Azure DevOps Test Cases (TC01-TC10) are linked to the user stories; the query `testCasesWithStories` shows them together.
 
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.
