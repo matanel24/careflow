@@ -1,0 +1,5 @@
+# End-to-end (system) tests: run on your own machine against `docker compose up`.
+pytest==9.1.1
+pytest-playwright==0.10.0
+playwright==1.66.0
+requests==2.34.2

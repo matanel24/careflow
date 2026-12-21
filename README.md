@@ -117,6 +117,9 @@ use the `FakeSupabase` helper from `backend/tests/conftest.py` with `monkeypatch
 docker compose run --rm backend pytest
 ```
 
+### End-to-end (system) tests
+Phase E tests live in `tests/e2e/` (Python + Playwright). They open the real running site, so start it with `docker compose up -d --build`, then run `python tests/e2e/run_all_tests.py`. Setup and rules: [tests/e2e/README.md](tests/e2e/README.md).
+
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.
 - Each member works in their own branch: `feature/<name>-<short-description>` (e.g. `feature/ori-list-appointments`).

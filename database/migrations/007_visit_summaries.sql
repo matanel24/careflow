@@ -18,5 +18,7 @@ CREATE TABLE IF NOT EXISTS visit_summaries (
 CREATE INDEX IF NOT EXISTS visit_summaries_patient_date_idx
   ON visit_summaries (patient_id, visit_date DESC, created_at DESC);
 
-GRANT ALL ON TABLE public.visit_summaries TO anon, authenticated, service_role;
-GRANT USAGE, SELECT ON SEQUENCE public.visit_summaries_id_seq TO anon, authenticated, service_role;
+-- Security (migration 010): only the backend (service_role key) may read or write this table.
+ALTER TABLE public.visit_summaries ENABLE ROW LEVEL SECURITY;
+GRANT ALL ON TABLE public.visit_summaries TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.visit_summaries_id_seq TO service_role;
