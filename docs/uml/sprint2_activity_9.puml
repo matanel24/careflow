@@ -1,0 +1,59 @@
+@startuml
+title Story #9 - Symptom Checker Recommends a Specialist
+
+|Patient|
+start
+:Enter non-emergency symptoms
+and click "בדוק";
+
+|Frontend (SymptomChecker)|
+:POST /ai/symptom-check
+{ symptoms };
+
+|Backend (symptom_check)|
+:Mask PII (mask_identifiers);
+:Check find_red_flags(symptoms)
+(no red flags found);
+:Submit ask_model() with
+AI_TIMEOUT_SECONDS = 10s;
+
+|AI Service|
+if (AI responds within 10s\nwithout error?) then (Yes)
+  :Return JSON recommendation;
+  |Backend (symptom_check)|
+  :parse_recommendation(text);
+  if (Recommendation valid?) then (Yes)
+    :status = "ok";
+  else (No)
+    :Fallback to "רפואת משפחה"
+    status = "unsure";
+  endif
+else (No - timeout or error)
+  |Backend (symptom_check)|
+  :Fallback to DEFAULT_SPECIALTY
+  ("רפואת משפחה") + FALLBACK_REASON;
+  :status = "timeout" or "error";
+endif
+
+|Database (ai_logs)|
+:Log masked question, answer,
+status, response_ms, model
+(feature="symptom_check");
+
+|Backend (symptom_check)|
+:Return red_flag=False,
+specialty, reason, disclaimer, status;
+
+|Frontend (SymptomChecker)|
+:Display "מומלץ לפנות ל: <specialty>",
+reason, and disclaimer;
+if (status is timeout or error?) then (Yes)
+  :Show notice that smart check
+  is temporarily unavailable;
+endif
+:Show "קבע תור ב<specialty>" button;
+
+|Patient|
+:View specialist recommendation;
+stop
+@enduml

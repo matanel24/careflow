@@ -1,0 +1,50 @@
+@startuml
+title Story #72 - Document Clinical Visit Summary
+
+|Doctor|
+start
+:Open Visit Summary form;
+
+|Frontend (VisitSummaryForm)|
+:Fetch GET /patients and GET /appointments;
+
+|Doctor|
+:Select patient and optional appointment
+(auto-fills attending doctor);
+:Enter Chief Complaint, Clinical Findings,
+Diagnosis, and Follow-up instructions;
+:Click Save;
+
+|Frontend (VisitSummaryForm)|
+:POST /visit-summaries;
+
+|Backend (visit_summaries.py)|
+:Validate non-blank required fields
+(chief_complaint, clinical_findings, diagnosis);
+:Verify patient exists in DB;
+if (Patient exists?) then (No)
+  :Return HTTP 404;
+  |Frontend (VisitSummaryForm)|
+  :Show error message;
+  stop
+else (Yes)
+  if (appointment_id provided?) then (Yes)
+    :Lookup appointment and resolve
+    doctor_name & visit_date (if missing);
+  endif
+  |Database (visit_summaries & appointments)|
+  :INSERT INTO visit_summaries;
+  if (appointment_id provided?) then (Yes)
+    :UPDATE appointments
+    SET status = 'completed';
+  endif
+  |Backend (visit_summaries.py)|
+  :Return HTTP 201 with saved visit_summary;
+endif
+
+|Frontend (VisitSummaryForm)|
+:Show success banner and clear form;
+:Summary appears chronologically
+in patient's MedicalHistory;
+stop
+@enduml

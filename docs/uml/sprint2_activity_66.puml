@@ -1,0 +1,55 @@
+@startuml
+title Story #66 - View Patient Medical History
+
+|Doctor|
+start
+:Select patient in Medical History screen;
+
+|Frontend (MedicalHistory)|
+:GET /patients/{patient_id}/history;
+
+|Backend (patients.py)|
+:Validate patient_id > 0;
+:Query patients table;
+
+|Database|
+if (Patient exists?) then (No)
+  |Backend (patients.py)|
+  :Return HTTP 404;
+  |Frontend (MedicalHistory)|
+  :Show error message;
+  stop
+else (Yes)
+  |Database|
+  :Query patient_allergies,
+  patient_conditions, diagnoses,
+  visit_summaries;
+  |Backend (patients.py)|
+  :Sort critical allergies first
+  and sort records newest first;
+  :Return combined history JSON;
+endif
+
+|Frontend (MedicalHistory)|
+:Partition allergies into
+criticalAllergies & mildAllergies;
+
+if (Critical allergies exist?) then (Yes)
+  :Render red alert banner
+  "⚠️ התראת אלרגיה קריטית";
+elseif (Mild allergies exist?) then (Yes)
+  :Render yellow mild-allergy summary;
+endif
+
+if (Has any recorded history?) then (Yes)
+  :Display Allergies, Chronic Conditions,
+  Past Diagnoses, and Visit Summaries;
+else (No)
+  :Display empty state
+  "אין היסטוריה רפואית מתועדת למטופל זה";
+endif
+
+|Doctor|
+:Review patient medical history;
+stop
+@enduml

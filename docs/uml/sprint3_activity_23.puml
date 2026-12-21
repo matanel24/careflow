@@ -1,0 +1,53 @@
+@startuml
+title Story #23 - Receive a Shipment
+
+|Pharmacist|
+start
+:Select medication, enter quantity,
+batch number, and expiry date;
+:Click "קלוט משלוח";
+
+|Frontend (ReceiveShipment & Medications)|
+:Run client-side validate();
+if (Client validation passes?) then (No)
+  :Show error message next to invalid field(s);
+  stop
+else (Yes)
+  :POST /medications/{id}/receive
+  { quantity, batch_number, expiry_date };
+endif
+
+|Backend (medications.py)|
+:Validate Shipment schema
+(quantity > 0, batch non-empty,
+expiry_date >= clinic_today());
+if (Validation passes?) then (No)
+  :Return HTTP 422 with field errors;
+  |Frontend (ReceiveShipment & Medications)|
+  :Map server errors to form fields;
+  stop
+else (Yes)
+  |Database (medications)|
+  :Query medication by id;
+  if (Medication exists?) then (No)
+    |Backend (medications.py)|
+    :Return HTTP 404;
+    |Frontend (ReceiveShipment & Medications)|
+    :Show error next to medication field;
+    stop
+  else (Yes)
+    |Database (medications)|
+    :UPDATE medications SET
+    stock_quantity = stock_quantity + quantity,
+    batch_number, expiry_date;
+    |Backend (medications.py)|
+    :Return updated medication with is_expired;
+  endif
+endif
+
+|Frontend (ReceiveShipment & Medications)|
+:Show confirmation message and reset form;
+:Trigger onReceived() to reload stock list
+and refresh LowStockAlert;
+stop
+@enduml
