@@ -27,3 +27,4 @@ Thumbs.db
 
 # E2E test reports
 tests/e2e/reports/
+.antigravity/mcp.json 

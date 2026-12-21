@@ -1,0 +1,54 @@
+@startuml
+title Story #21 - Dispense a Prescription
+
+|Pharmacist|
+start
+:Select Pharmacist role & name,
+search patient ID, click "נפק";
+
+|Frontend (Pharmacy)|
+if (Pharmacist selected?) then (No)
+  :Show error "יש לבחור רוקח לפני ניפוק";
+  stop
+else (Yes)
+  :POST /pharmacy/prescriptions/{id}/dispense
+  { pharmacist_name };
+endif
+
+|Backend (pharmacy.py)|
+:Validate pharmacist_name non-empty;
+:Call RPC dispense_prescription
+(p_prescription_id, p_pharmacist);
+
+|Database (dispense_prescription)|
+:Lock prescription row (FOR UPDATE);
+if (Prescription found, Active, and not expired?) then (No)
+  :Raise PRESCRIPTION_NOT_FOUND / ALREADY_DISPENSED / PRESCRIPTION_EXPIRED;
+  :Map SQL error to HTTP 400/404/409 and show error;
+  stop
+else (Yes)
+  :Lock medication row (FOR UPDATE);
+  if (Medication expired?) then (Yes)
+    :Raise MEDICATION_EXPIRED;
+    :Map to HTTP 400 and show expiration error;
+    stop
+  else (No)
+    if (stock_quantity >= quantity?) then (No)
+      :Raise NOT_ENOUGH_STOCK;
+      :Map to HTTP 409 and show insufficient stock error;
+      stop
+    else (Yes)
+      :UPDATE prescriptions SET status='Dispensed';
+      :UPDATE medications SET stock_quantity = stock_quantity - quantity;
+      :INSERT INTO dispensing_records;
+      :Return new stock_quantity;
+    endif
+  endif
+endif
+
+|Frontend (Pharmacy)|
+:Mark row as "נופק" in table;
+:Increment stockVersion to refresh LowStockAlert;
+:Show success message with remaining stock;
+stop
+@enduml

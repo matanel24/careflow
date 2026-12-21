@@ -1,0 +1,41 @@
+@startuml
+title Story #24 - Low-Stock Alert
+
+|Pharmacist|
+start
+:Open Pharmacy or Medications screen
+(or complete dispense / shipment);
+
+|Frontend (LowStockAlert)|
+:Trigger useEffect on mount
+or refreshKey change;
+:GET /medications/low-stock;
+
+|Backend (medications.py)|
+:Query medications table
+(id, name, stock_quantity, min_stock);
+
+|Database (medications)|
+:Return medication stock rows;
+
+|Backend (medications.py)|
+:Filter rows where
+stock_quantity < min_stock;
+
+if (Any medications below min_stock?) then (Yes)
+  :Return low-stock medications list;
+  |Frontend (LowStockAlert)|
+  :Render amber alert banner
+  "⚠️ מלאי נמוך: <name>
+  (נשארו X, מינימום Y)";
+else (No)
+  |Backend (medications.py)|
+  :Return empty list [];
+  |Frontend (LowStockAlert)|
+  :Render nothing (null);
+endif
+
+|Pharmacist|
+:See low-stock alert if applicable;
+stop
+@enduml

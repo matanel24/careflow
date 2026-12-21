@@ -1,0 +1,48 @@
+@startuml
+title Story #128 - Book Recommended Specialist in One Click
+
+|Patient|
+start
+:View AI specialist recommendation
+in Symptom Checker;
+:Click "קבע תור ב<specialty>";
+
+|Frontend (SymptomChecker & Appointments)|
+:Navigate to Appointments with
+initialSpecialty pre-selected;
+:Map specialty to doctor
+(unknown -> "ד\"ר רפאל" family medicine);
+:GET /appointments/next-free?doctor_name=...&limit=5;
+
+|Backend (appointments.py)|
+:Query non-cancelled appointments
+for the selected doctor;
+
+|Database (appointments)|
+:Return existing booked slots;
+
+|Backend (appointments.py)|
+:Iterate next 14 days (skipping Saturday
+and past hours today) over CLINIC_HOURS;
+:Return up to 5 nearest free {date, time} slots;
+
+|Frontend (SymptomChecker & Appointments)|
+:Display nearest free slot buttons;
+
+|Patient|
+:Click a free slot button,
+enter patient name, and submit;
+
+|Frontend (SymptomChecker & Appointments)|
+:POST /appointments;
+
+|Backend (appointments.py)|
+:Validate slot is available;
+
+|Database (appointments)|
+:Insert new appointment row;
+
+|Frontend (SymptomChecker & Appointments)|
+:Show booking confirmation;
+stop
+@enduml
