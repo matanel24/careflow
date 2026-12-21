@@ -19,6 +19,14 @@ const CLINIC_SLOTS = [
   "16:00",
 ];
 
+// Bug fix: Israel is +02 in winter and +03 in summer, so the offset depends on the date
+// (a fixed "+02" saved summer appointments one hour late).
+const israelOffset = (isoDate) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jerusalem", timeZoneName: "longOffset" })
+    .formatToParts(new Date(`${isoDate}T12:00:00Z`))
+    .find((part) => part.type === "timeZoneName")
+    .value.replace("GMT", "") || "+00:00";
+
 // Story #128: the doctor who treats the recommended specialty (unknown -> family medicine)
 const doctorForSpecialty = (specialty) =>
   (DOCTORS.find((d) => d.specialty === specialty) || DOCTORS[0]).name;
@@ -142,7 +150,7 @@ export default function Appointments({ initialSpecialty }) {
     setBookingFeedback(null);
 
     const doctorObj = DOCTORS.find((d) => d.name === bookingDoctor) || DOCTORS[0];
-    const appointmentTime = `${bookingDate} ${bookingTime}:00+02`;
+    const appointmentTime = `${bookingDate} ${bookingTime}:00${israelOffset(bookingDate)}`;
 
     try {
       const res = await fetch(`${API_URL}/appointments`, {
