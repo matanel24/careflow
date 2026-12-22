@@ -1,0 +1,33 @@
+# Production run (stage 6 - deployment). Development still uses docker-compose.yml.
+#   docker compose -f compose.prod.yaml up -d --build
+# Only Caddy (frontend) is open to the internet; the backend is reachable only inside the Docker network.
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - SITE_ADDRESS=${SITE_ADDRESS:-}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    # No --reload and no code volume in production: the code is baked into the image.
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    env_file: .env
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

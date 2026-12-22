@@ -1,0 +1,38 @@
+# Render Blueprint (stage 6 - alternative deployment on Render's free plan).
+# Render -> New -> Blueprint -> this repository. Secrets (sync: false) are typed in the Render dashboard, never here.
+services:
+  - type: web
+    name: careflow-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: uvicorn main:app --host 0.0.0.0 --port 8000 --proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://careflow-web.onrender.com
+
+  - type: web
+    name: careflow-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: https://careflow-api.onrender.com
