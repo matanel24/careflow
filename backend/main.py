@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers import appointments
@@ -14,7 +16,9 @@ app = FastAPI(title="CareFlow API")
 app.include_router(appointments.router)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    # Local dev is always allowed; a deployed frontend adds its address in CORS_ORIGINS (comma-separated).
+    allow_origins=["http://localhost:5173"]
+    + [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

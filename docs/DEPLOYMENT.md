@@ -78,6 +78,15 @@ sudo docker compose -f compose.prod.yaml up -d --build
 ```
 Rollback: check out the previous tag and run the same `up -d --build`. A code rollback does **not** undo database migrations – back up Supabase before running a new migration.
 
+## Alternative: Render (free, no credit card)
+Used when no Azure credit is available (the course guide lists Render as the simple alternative). Two services from `render.yaml`:
+- `careflow-api` – the backend Docker image (`backend/`), health check `/health`, secrets typed in the Render dashboard.
+- `careflow-web` – the React app as a static site, built with `VITE_API_URL` = the API's Render address.
+
+Steps: sign in at https://render.com with GitHub → **New → Blueprint** → repository `matanel24/careflow` → fill `SUPABASE_URL`, `SUPABASE_KEY`, `GEMINI_API_KEY`, `AI_MODEL` → **Apply**.
+If Render gives different addresses than `careflow-api.onrender.com` / `careflow-web.onrender.com`, update `CORS_ORIGINS` (API) and `VITE_API_URL` (web) and redeploy.
+Limits of the free plan: the API sleeps after 15 minutes without traffic, so the first request after that takes about a minute.
+
 ## Troubleshooting
 | Problem | Check |
 |---|---|
