@@ -14,7 +14,7 @@ CareFlow manages a network of clinics: appointments and reception, patient recor
 ## Project structure
 ```
 careflow/
-├── frontend/              React (Vite) – start screen
+├── frontend/              React (Vite) – all the screens
 │   ├── src/
 │   └── Dockerfile
 ├── backend/               Python (FastAPI) – API server
@@ -23,6 +23,8 @@ careflow/
 │   ├── routers/           one file per feature (e.g. ai_requests.py)
 │   ├── requirements.txt
 │   └── Dockerfile
+├── database/migrations/   SQL files, run in number order in Supabase
+├── tests/e2e/             Playwright end-to-end tests + run_all_tests.py
 ├── docker-compose.yml     runs frontend + backend together
 ├── .env.example           template – copy to .env
 └── .env                   secrets – NOT in Git (each member keeps their own)
@@ -62,11 +64,15 @@ careflow/
    - **Backend API:** http://localhost:8000 (health check: http://localhost:8000/health)
    - **Swagger / OpenAPI docs:** http://localhost:8000/docs
 
+5. First time on a new database only: run the SQL files in `database/migrations/` in number order (`001`, `002`, ... `012`) in Supabase -> SQL Editor.
+
 To stop: `docker compose down`.
 To inspect logs: `docker compose logs -f`.
 After changing `requirements.txt` or `package.json`, rebuild: `docker compose up -d --build -V`.
 
 ## API endpoints
+Full live list with "try it": http://localhost:8000/docs
+
 | Method | Path | Description | Owner |
 |---|---|---|---|
 | GET | `/health` | Server status | Noam |
@@ -76,7 +82,7 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 | GET | `/appointments` | List appointments sorted by appointment_time | Ori |
 | GET | `/appointments/schedule` | Doctor's daily schedule & available slots | Ori |
 | GET | `/appointments/next-free` | Next available slots for a specialty/doctor | Matanel |
-| POST | `/appointments` | Book a new appointment (blocks double-booking) | Ori |
+| POST | `/appointments` | Book a new appointment (blocks double-booking, 409 if taken) | Ori |
 | PATCH | `/appointments/{id}/check-in` | Check in a patient at reception | Ori |
 | PATCH | `/appointments/{id}/cancel` | Cancel an appointment and free its slot | Ori |
 | GET/POST/DELETE | `/appointments/blocked-slots` | View, add (`/block-slot`), or remove blocked doctor slots | Ori |
@@ -127,8 +133,15 @@ Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `fea
 - DB change: `database/migrations/001_ai_logging.sql` (run once in Supabase → SQL Editor).
 
 ## Tests
-### Backend unit & integration tests (`pytest`)
-Tests live in `backend/tests/` (`pytest` + FastAPI `TestClient`). They never touch the real database (they use the `FakeSupabase` helper from `backend/tests/conftest.py`). Latest verified result: **`141 passed`**.
+There are two kinds of tests. Run both before a release.
+
+| Kind | What it checks | Where | Needs the site running? |
+|---|---|---|---|
+| Unit / API (`pytest`) | Backend logic with a fake database (`FakeSupabase`), never the real one | `backend/tests/` | No |
+| End-to-end (Playwright) | The real site in a browser (`test_smoke` + `TC01`–`TC10`), against Supabase | `tests/e2e/` | Yes |
+
+### 1. Backend unit & integration tests (`pytest`)
+Tests live in `backend/tests/` (`pytest` + FastAPI `TestClient`). Latest verified result: **`141 passed`**.
 
 Run with Docker:
 ```bash
@@ -139,18 +152,24 @@ Or locally from the virtual environment:
 pytest
 ```
 
-### Frontend E2E system tests (Playwright)
-Phase E tests live in `tests/e2e/` (Python + Playwright) and run against the live application (`test_smoke` + `TC01`–`TC10`, 11 tests total).
+### 2. Frontend E2E system tests (Playwright)
+One time per computer (Python 3.10+ required):
+```bash
+pip install -r tests/e2e/requirements.txt
+python -m playwright install chromium
+```
+Every time: start the site, then run all 11 tests (`test_smoke` + `TC01`–`TC10`) with one command:
+```bash
+docker compose up -d --build
+python tests/e2e/run_all_tests.py
+```
+The program prints the date and time and saves a JUnit report in `tests/e2e/reports/`.
+Watch the browser: `python tests/e2e/run_all_tests.py --headed --slowmo 500`.
+One test only: `python -m pytest tests/e2e/test_tc01_red_flag.py -c tests/e2e/pytest.ini`.
 
-1. Start the full system:
-   ```bash
-   docker compose up -d --build
-   ```
-2. Run the full E2E test suite:
-   ```bash
-   python tests/e2e/run_all_tests.py
-   ```
-Setup and details: [tests/e2e/README.md](tests/e2e/README.md).
+The E2E tests need `.env` with the real Supabase `service_role` key, and TC03 (AI assistant) also needs a working `GEMINI_API_KEY`. They create data whose names start with `E2E-`; delete it with `delete from appointments where patient_name like 'E2E-%';` (and the same for patients). More in [tests/e2e/README.md](tests/e2e/README.md).
+
+The Azure DevOps Test Cases (`TC01`–`TC10`) are linked to the user stories; the query `testCasesWithStories` shows them together.
 
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.
