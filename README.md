@@ -32,6 +32,7 @@ careflow/
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) – installed and **running**
 - [Git](https://git-scm.com/downloads)
 - VS Code (or any IDE)
+- *(Optional, for running without Docker or running E2E tests)* Python 3.11+ and Node.js 20+
 
 ## How to run
 1. Clone the repository (first time only):
@@ -44,25 +45,26 @@ careflow/
    git checkout main
    git pull
    ```
-2. Create your `.env` file from the template, and fill in the Supabase values (get them privately from the team – never commit them):
+2. Create your `.env` file from the template, and fill in the Supabase values (get them privately from the team – **never commit secrets or `.env` to Git**):
    ```bash
    cp .env.example .env
    ```
    (Windows PowerShell: `copy .env.example .env`)
    Without `.env` the app still starts, but database requests return `503 Database is not configured`.
    `SUPABASE_KEY` must be the **service_role** key, not the anon key: Row-Level Security is on for every table (migration 010), so only the backend can read the data.
-3. Build and start everything:
+3. Build and start the full system:
    ```bash
-   docker compose up --build
+   docker compose up -d --build
    ```
-   The first build takes a few minutes. It is ready when you see `VITE ... ready` and `Application startup complete`.
-4. Open:
-   - Frontend: http://localhost:5173 – shows "CareFlow" and the server status `{"status":"ok"}`
-   - Backend health check: http://localhost:8000/health
-   - API docs (all endpoints, try them live): http://localhost:8000/docs
+   The first build takes a few minutes. It is ready when both containers are up and healthy (`docker compose ps`).
+4. Service URLs & ports:
+   - **Frontend:** http://localhost:5173 – CareFlow web application (shows server status `מחובר (ok)`)
+   - **Backend API:** http://localhost:8000 (health check: http://localhost:8000/health)
+   - **Swagger / OpenAPI docs:** http://localhost:8000/docs
 
-To stop: `Ctrl+C`, then `docker compose down`.
-After changing `requirements.txt` or `package.json`, rebuild: `docker compose up --build -V`.
+To stop: `docker compose down`.
+To inspect logs: `docker compose logs -f`.
+After changing `requirements.txt` or `package.json`, rebuild: `docker compose up -d --build -V`.
 
 ## API endpoints
 | Method | Path | Description | Owner |
@@ -70,9 +72,23 @@ After changing `requirements.txt` or `package.json`, rebuild: `docker compose up
 | GET | `/health` | Server status | Noam |
 | POST | `/ai-requests` | Ask the clinic AI assistant; every request is logged | Matanel |
 | GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
+| POST | `/symptom-check` | Check symptoms (red-flag alert + specialist recommendation) | Matanel |
 | GET | `/appointments` | List appointments sorted by appointment_time | Ori |
+| GET | `/appointments/schedule` | Doctor's daily schedule & available slots | Ori |
+| GET | `/appointments/next-free` | Next available slots for a specialty/doctor | Matanel |
+| POST | `/appointments` | Book a new appointment (blocks double-booking) | Ori |
+| PATCH | `/appointments/{id}/check-in` | Check in a patient at reception | Ori |
+| PATCH | `/appointments/{id}/cancel` | Cancel an appointment and free its slot | Ori |
+| GET/POST/DELETE | `/appointments/blocked-slots` | View, add (`/block-slot`), or remove blocked doctor slots | Ori |
+| GET/POST | `/patients` | List patients or add a new patient | Noam |
+| GET | `/patients/{id}/history` | Patient medical history (allergies, chronic conditions, diagnoses, visit summaries) | Noam |
+| GET/POST | `/visit-summaries` | List or save clinical visit summaries (User Story #72) | Noam |
+| POST | `/prescriptions` | Issue a new digital prescription (status `Active`) | Noam |
 | GET | `/medications` | List medication inventory sorted by name (low stock shown in red) | Evyatar |
-| GET | `/patients/{id}/history` | Patient medical history (allergies, chronic conditions, diagnoses) | Noam |
+| GET | `/medications/low-stock` | List medications below minimum stock level | Evyatar |
+| POST | `/medications/{id}/receive` | Receive a medication shipment and update stock/batch/expiry | Evyatar |
+| GET | `/pharmacy/prescriptions` | List patient prescriptions for pharmacy dispensing | Evyatar |
+| POST | `/pharmacy/prescriptions/{id}/dispense` | Dispense a prescription (blocks expired or out-of-stock meds) | Evyatar |
 ## Adding a new endpoint
 1. Create `backend/routers/<feature>.py` with an `APIRouter`.
 2. Use `get_supabase()` from `db.py` to read/write the database.
@@ -111,14 +127,30 @@ Every call to the AI assistant saves one row in `ai_requests`: `user_name`, `fea
 - DB change: `database/migrations/001_ai_logging.sql` (run once in Supabase → SQL Editor).
 
 ## Tests
-Tests live in `backend/tests/` (pytest + FastAPI TestClient). They never touch the real database:
-use the `FakeSupabase` helper from `backend/tests/conftest.py` with `monkeypatch` (example at the top of that file).
+### Backend unit & integration tests (`pytest`)
+Tests live in `backend/tests/` (`pytest` + FastAPI `TestClient`). They never touch the real database (they use the `FakeSupabase` helper from `backend/tests/conftest.py`). Latest verified result: **`141 passed`**.
+
+Run with Docker:
 ```bash
 docker compose run --rm backend pytest
 ```
+Or locally from the virtual environment:
+```bash
+pytest
+```
 
-### End-to-end (system) tests
-Phase E tests live in `tests/e2e/` (Python + Playwright). They open the real running site, so start it with `docker compose up -d --build`, then run `python tests/e2e/run_all_tests.py`. Setup and rules: [tests/e2e/README.md](tests/e2e/README.md).
+### Frontend E2E system tests (Playwright)
+Phase E tests live in `tests/e2e/` (Python + Playwright) and run against the live application (`test_smoke` + `TC01`–`TC10`, 11 tests total).
+
+1. Start the full system:
+   ```bash
+   docker compose up -d --build
+   ```
+2. Run the full E2E test suite:
+   ```bash
+   python tests/e2e/run_all_tests.py
+   ```
+Setup and details: [tests/e2e/README.md](tests/e2e/README.md).
 
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.
