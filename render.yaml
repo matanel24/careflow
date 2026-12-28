@@ -21,7 +21,7 @@ services:
       - key: AI_MODEL
         sync: false
       - key: CORS_ORIGINS
-        value: https://careflow-web.onrender.com
+        value: https://careflow-web-bk5q.onrender.com
 
   - type: web
     name: careflow-web
@@ -35,4 +35,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        value: https://careflow-api.onrender.com
+        value: https://careflow-api-04l6.onrender.com
