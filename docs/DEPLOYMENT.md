@@ -99,11 +99,11 @@ Limits of the free plan: the API sleeps after 15 minutes without traffic, so the
 ## Deployment record (fill in after deploying)
 | Field | Value |
 |---|---|
-| Version (tag) | |
-| Date | |
-| Cloud service / VM size | Azure for Students, Ubuntu 24.04, |
-| Public URL | |
-| Deployed by | |
+| Version (tag) | v3.1-final (commit c878fd6) |
+| Date | 28/12/2026 |
+| Cloud service | Render free plan (Blueprint `render.yaml`): `careflow-api` Docker web service (Oregon) + `careflow-web` static site. Azure for Students was not available (credit expired). |
+| Public URL | https://careflow-web-bk5q.onrender.com (API: https://careflow-api-04l6.onrender.com) |
+| Deployed by | Matanel Saltsman |
 | Post-deployment check (health, read, write, AI) | |
 
 ## Cost
