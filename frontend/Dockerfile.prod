@@ -1,0 +1,15 @@
+# Production image for the frontend (stage 6 - deployment).
+# Stage 1: build the React app into static files (dist/).
+FROM node:20 AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+# The browser calls the API through the same address, under /api (Caddy forwards it to the backend).
+ENV VITE_API_URL=/api
+RUN npm run build
+
+# Stage 2: Caddy serves the static files and acts as the reverse proxy (with automatic HTTPS).
+FROM caddy:2-alpine
+COPY --from=build /app/dist /srv
+COPY Caddyfile /etc/caddy/Caddyfile

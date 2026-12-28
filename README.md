@@ -70,6 +70,12 @@ To stop: `docker compose down`.
 To inspect logs: `docker compose logs -f`.
 After changing `requirements.txt` or `package.json`, rebuild: `docker compose up -d --build -V`.
 
+## Deploying to a server (production)
+Production uses a separate file, `compose.prod.yaml`: the React app is built and served by Caddy (ports 80/443, automatic HTTPS), and the API is reached under `/api`. Step by step (Azure VM, `.env`, HTTPS, update, rollback): [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+```bash
+docker compose -f compose.prod.yaml up -d --build
+```
+
 ## API endpoints
 Full live list with "try it": http://localhost:8000/docs
 
