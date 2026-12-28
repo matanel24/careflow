@@ -1,0 +1,46 @@
+@startuml
+title Story #25 - Block Expired Medications
+
+|Pharmacist|
+start
+if (Action?) then (View Stock List)
+  |Frontend (Medications & Pharmacy)|
+  :GET /medications;
+  |Backend (medications.py)|
+  :Query medications table;
+  |Database (medications & dispense_prescription)|
+  :Return medication rows;
+  |Backend (medications.py)|
+  :Compute is_expired =
+  (expiry_date < clinic_today());
+  |Frontend (Medications & Pharmacy)|
+  if (is_expired == True?) then (Yes)
+    :Highlight row in red (#fee2e2)
+    and show "פג תוקף" badge;
+  else (No)
+    :Render normal or low-stock row;
+  endif
+  stop
+else (Attempt to Dispense)
+  |Frontend (Medications & Pharmacy)|
+  :POST /pharmacy/prescriptions/{id}/dispense;
+  |Backend (pharmacy.py)|
+  :Call RPC dispense_prescription;
+  |Database (medications & dispense_prescription)|
+  :Check medication expiry_date < current_date;
+  if (Medication expired?) then (Yes)
+    :Raise 'MEDICATION_EXPIRED YYYY-MM-DD'
+    and roll back transaction;
+    |Backend (pharmacy.py)|
+    :Map to HTTP 400
+    "התרופה פגת תוקף (DD/MM/YYYY), אין לנפק";
+    |Frontend (Medications & Pharmacy)|
+    :Display expiration error next to row;
+    stop
+  else (No)
+    |Database (medications & dispense_prescription)|
+    :Complete dispensing transaction;
+    stop
+  endif
+endif
+@enduml

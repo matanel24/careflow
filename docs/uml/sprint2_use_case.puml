@@ -1,0 +1,24 @@
+@startuml
+title CareFlow - Sprint 2
+left to right direction
+
+actor Patient
+actor Doctor
+actor Pharmacist
+actor "AI Service" as AI
+
+rectangle "CareFlow System - Sprint 2" {
+  usecase "UC #133: Urgent symptoms warning\n(101 red-flag check)" as UC133
+  usecase "UC #9: Symptom checker\nrecommends a specialist" as UC9
+  usecase "UC #21: Dispense a prescription" as UC21
+  usecase "UC #24: Low-stock alert" as UC24
+  usecase "UC #66: View patient medical history" as UC66
+}
+
+Patient --> UC133
+Patient --> UC9
+UC9 --> AI : requests recommendation
+Pharmacist --> UC21
+Pharmacist --> UC24
+Doctor --> UC66
+@enduml

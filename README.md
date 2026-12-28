@@ -34,6 +34,7 @@ careflow/
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) – installed and **running**
 - [Git](https://git-scm.com/downloads)
 - VS Code (or any IDE)
+- *(Optional, for running without Docker or running E2E tests)* Python 3.11+ and Node.js 20+
 
 ## How to run
 1. Clone the repository (first time only):
@@ -46,48 +47,54 @@ careflow/
    git checkout main
    git pull
    ```
-2. Create your `.env` file from the template, and fill in the Supabase values (get them privately from the team – never commit them):
+2. Create your `.env` file from the template, and fill in the Supabase values (get them privately from the team – **never commit secrets or `.env` to Git**):
    ```bash
    cp .env.example .env
    ```
    (Windows PowerShell: `copy .env.example .env`)
    Without `.env` the app still starts, but database requests return `503 Database is not configured`.
    `SUPABASE_KEY` must be the **service_role** key, not the anon key: Row-Level Security is on for every table (migration 010), so only the backend can read the data.
-3. Build and start everything:
+3. Build and start the full system:
    ```bash
-   docker compose up --build
+   docker compose up -d --build
    ```
-   The first build takes a few minutes. It is ready when you see `VITE ... ready` and `Application startup complete`.
-4. Open:
-   - Frontend: http://localhost:5173 – shows "CareFlow" and the server status `{"status":"ok"}`
-   - Backend health check: http://localhost:8000/health
-   - API docs (all endpoints, try them live): http://localhost:8000/docs
+   The first build takes a few minutes. It is ready when both containers are up and healthy (`docker compose ps`).
+4. Service URLs & ports:
+   - **Frontend:** http://localhost:5173 – CareFlow web application (shows server status `מחובר (ok)`)
+   - **Backend API:** http://localhost:8000 (health check: http://localhost:8000/health)
+   - **Swagger / OpenAPI docs:** http://localhost:8000/docs
 
-5. First time on a new database only: run the SQL files in `database/migrations/` in number order (001, 002, ... 012) in Supabase -> SQL Editor.
+5. First time on a new database only: run the SQL files in `database/migrations/` in number order (`001`, `002`, ... `012`) in Supabase -> SQL Editor.
 
-Run in the background instead: `docker compose up -d --build`. To stop: `docker compose down` (or `Ctrl+C` if it runs in the foreground).
-After changing `requirements.txt` or `package.json`, rebuild: `docker compose up --build -V`.
+To stop: `docker compose down`.
+To inspect logs: `docker compose logs -f`.
+After changing `requirements.txt` or `package.json`, rebuild: `docker compose up -d --build -V`.
 
 ## API endpoints
 Full live list with "try it": http://localhost:8000/docs
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | Server status |
-| POST / GET | `/ai-requests` | Ask the clinic AI assistant (logged); latest AI log rows |
-| POST | `/ai/symptom-check` | Symptoms: emergency warning (101) or a recommended specialty |
-| GET | `/appointments` | List appointments |
-| POST | `/appointments` | Book an appointment (409 if the hour is taken) |
-| GET | `/appointments/schedule` | A doctor's free hours on a date |
-| GET | `/appointments/next-free` | A doctor's nearest free slots |
-| GET | `/medications` | Medication inventory (search, low stock) |
-| POST | `/medications/{id}/receive` | Receive a shipment (stock goes up) |
-| GET | `/pharmacy/prescriptions` | A patient's prescriptions by ID number |
-| POST | `/prescriptions` | Issue a digital prescription |
-| POST | `/patients` | Add a patient |
-| GET | `/patients/{id}/history` | Medical history (allergies, conditions, diagnoses) |
-| POST / GET | `/visit-summaries` | Save / read a visit summary |
-
+| Method | Path | Description | Owner |
+|---|---|---|---|
+| GET | `/health` | Server status | Noam |
+| POST | `/ai-requests` | Ask the clinic AI assistant; every request is logged | Matanel |
+| GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
+| POST | `/ai/symptom-check` | Check symptoms (red-flag alert + specialist recommendation) | Matanel |
+| GET | `/appointments` | List appointments sorted by appointment_time | Ori |
+| GET | `/appointments/schedule` | Doctor's daily schedule & available slots | Ori |
+| GET | `/appointments/next-free` | Next available slots for a specialty/doctor | Matanel |
+| POST | `/appointments` | Book a new appointment (blocks double-booking, 409 if taken) | Ori |
+| PATCH | `/appointments/{id}/check-in` | Check in a patient at reception | Ori |
+| PATCH | `/appointments/{id}/cancel` | Cancel an appointment and free its slot | Ori |
+| GET/POST/DELETE | `/appointments/blocked-slots` | View, add (`/block-slot`), or remove blocked doctor slots | Ori |
+| GET/POST | `/patients` | List patients or add a new patient | Noam |
+| GET | `/patients/{id}/history` | Patient medical history (allergies, chronic conditions, diagnoses, visit summaries) | Noam |
+| GET/POST | `/visit-summaries` | List or save clinical visit summaries (User Story #72) | Noam |
+| POST | `/prescriptions` | Issue a new digital prescription (status `Active`) | Noam |
+| GET | `/medications` | List medication inventory sorted by name (low stock shown in red) | Evyatar |
+| GET | `/medications/low-stock` | List medications below minimum stock level | Evyatar |
+| POST | `/medications/{id}/receive` | Receive a medication shipment and update stock/batch/expiry | Evyatar |
+| GET | `/pharmacy/prescriptions` | List patient prescriptions for pharmacy dispensing | Evyatar |
+| POST | `/pharmacy/prescriptions/{id}/dispense` | Dispense a prescription (blocks expired or out-of-stock meds) | Evyatar |
 ## Adding a new endpoint
 1. Create `backend/routers/<feature>.py` with an `APIRouter`.
 2. Use `get_supabase()` from `db.py` to read/write the database.
@@ -130,21 +137,28 @@ There are two kinds of tests. Run both before a release.
 
 | Kind | What it checks | Where | Needs the site running? |
 |---|---|---|---|
-| Unit / API (pytest) | Backend logic with a fake database (`FakeSupabase`), never the real one | `backend/tests/` | No |
-| End-to-end (Playwright) | The real site in a browser, against the real Supabase database | `tests/e2e/` | Yes |
+| Unit / API (`pytest`) | Backend logic with a fake database (`FakeSupabase`), never the real one | `backend/tests/` | No |
+| End-to-end (Playwright) | The real site in a browser (`test_smoke` + `TC01`–`TC10`), against Supabase | `tests/e2e/` | Yes |
 
-### 1. Backend tests (pytest)
+### 1. Backend unit & integration tests (`pytest`)
+Tests live in `backend/tests/` (`pytest` + FastAPI `TestClient`). Latest verified result: **`141 passed`**.
+
+Run with Docker:
 ```bash
 docker compose run --rm backend pytest
 ```
+Or locally from the virtual environment:
+```bash
+pytest
+```
 
-### 2. End-to-end tests (Playwright)
+### 2. Frontend E2E system tests (Playwright)
 One time per computer (Python 3.10+ required):
 ```bash
 pip install -r tests/e2e/requirements.txt
 python -m playwright install chromium
 ```
-Every time: start the site, then run all the tests with one command:
+Every time: start the site, then run all 11 tests (`test_smoke` + `TC01`–`TC10`) with one command:
 ```bash
 docker compose up -d --build
 python tests/e2e/run_all_tests.py
@@ -153,9 +167,9 @@ The program prints the date and time and saves a JUnit report in `tests/e2e/repo
 Watch the browser: `python tests/e2e/run_all_tests.py --headed --slowmo 500`.
 One test only: `python -m pytest tests/e2e/test_tc01_red_flag.py -c tests/e2e/pytest.ini`.
 
-The E2E tests need `.env` with the real Supabase service_role key, and TC03 (AI assistant) also needs a working `GEMINI_API_KEY`. They create data whose names start with `E2E-`; delete it with `delete from appointments where patient_name like 'E2E-%';` (and the same for patients). More in [tests/e2e/README.md](tests/e2e/README.md).
+The E2E tests need `.env` with the real Supabase `service_role` key, and TC03 (AI assistant) also needs a working `GEMINI_API_KEY`. They create data whose names start with `E2E-`; delete it with `delete from appointments where patient_name like 'E2E-%';` (and the same for patients). More in [tests/e2e/README.md](tests/e2e/README.md).
 
-The Azure DevOps Test Cases (TC01-TC10) are linked to the user stories; the query `testCasesWithStories` shows them together.
+The Azure DevOps Test Cases (`TC01`–`TC10`) are linked to the user stories; the query `testCasesWithStories` shows them together.
 
 ## Git workflow (PR policy)
 - Nobody pushes directly to `main`.

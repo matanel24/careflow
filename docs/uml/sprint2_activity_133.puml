@@ -1,0 +1,44 @@
+@startuml
+title Story #133 - Urgent Symptoms Warning (Red Flags)
+
+|Patient|
+start
+:Enter symptoms in Hebrew
+and click "בדוק";
+
+|Frontend (SymptomChecker)|
+:Disable submit button;
+:POST /ai/symptom-check
+{ symptoms };
+
+|Backend (symptom_check & red_flags)|
+:Validate non-empty symptoms;
+:Mask patient identifiers
+(mask_identifiers);
+:Run find_red_flags(symptoms);
+
+if (Red-flag phrase matched?) then (Yes)
+  |Database (ai_logs)|
+  :Log request to ai_logs
+  (feature="urgent_symptoms",
+  status="ok", model=None);
+  |Backend (symptom_check & red_flags)|
+  :Return red_flag=True,
+  warning, emergency_number="101",
+  matched flags, disclaimer
+  (NO AI call, NO booking);
+  |Frontend (SymptomChecker)|
+  :Display red alert banner
+  "⚠️ ייתכן מצב חירום"
+  with "חייגו 101" button
+  and medical disclaimer;
+  |Patient|
+  :See emergency 101 warning;
+  stop
+else (No)
+  |Backend (symptom_check & red_flags)|
+  :Proceed to AI specialist
+  recommendation (Story #9);
+  stop
+endif
+@enduml
