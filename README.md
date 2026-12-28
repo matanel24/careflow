@@ -78,7 +78,7 @@ Full live list with "try it": http://localhost:8000/docs
 | GET | `/health` | Server status | Noam |
 | POST | `/ai-requests` | Ask the clinic AI assistant; every request is logged | Matanel |
 | GET | `/ai-requests` | Latest AI log rows (newest first) | Matanel |
-| POST | `/symptom-check` | Check symptoms (red-flag alert + specialist recommendation) | Matanel |
+| POST | `/ai/symptom-check` | Check symptoms (red-flag alert + specialist recommendation) | Matanel |
 | GET | `/appointments` | List appointments sorted by appointment_time | Ori |
 | GET | `/appointments/schedule` | Doctor's daily schedule & available slots | Ori |
 | GET | `/appointments/next-free` | Next available slots for a specialty/doctor | Matanel |
